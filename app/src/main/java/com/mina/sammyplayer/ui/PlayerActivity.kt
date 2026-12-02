@@ -1,13 +1,18 @@
 package com.mina.sammyplayer.ui
 
+import android.graphics.Color
+import android.graphics.RectF
 import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.view.Gravity
 import android.view.KeyEvent
+import android.view.SurfaceView
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
+import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.ProgressBar
 import android.widget.SeekBar
@@ -20,6 +25,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.lifecycleScope
 import com.mina.sammyplayer.R
+import com.mina.sammyplayer.data.CoverPref
 import com.mina.sammyplayer.data.FolderPref
 import com.mina.sammyplayer.data.HistoryItem
 import com.mina.sammyplayer.data.Server
@@ -36,6 +42,7 @@ import org.videolan.libvlc.MediaPlayer
 import org.videolan.libvlc.interfaces.IMedia
 import org.videolan.libvlc.util.VLCVideoLayout
 import java.io.File
+import kotlin.math.roundToInt
 import org.videolan.libvlc.Media as VlcMedia
 
 class PlayerActivity : AppCompatActivity() {
@@ -59,6 +66,7 @@ class PlayerActivity : AppCompatActivity() {
     private lateinit var timeCur: TextView
     private lateinit var timeTotal: TextView
     private lateinit var btnPlay: ImageView
+    private lateinit var coverBox: View
 
     private val h = Handler(Looper.getMainLooper())
     private var controlsVisible = false
@@ -81,7 +89,10 @@ class PlayerActivity : AppCompatActivity() {
 
     // Audio and subtitle choices made in one episode are remembered for its folder and used for the others.
     private var folderPref: FolderPref? = null
-    private var wantedSubUrl: String? = null        // the folder's kind of subtitle file, for this episode
+    private var fileSub: SubPref? = null            // the subtitle picked by hand for this very file, earlier
+    private var subChoice: SubPref? = null          // the subtitle this file starts with (Media.startSub)
+    private var subSource = SUB_NONE                // ... and where that choice comes from
+    private var wantedSubUrl: String? = null        // the subtitle file that choice means, for this episode
     private var pickedAudio = false                 // chosen by hand for this file: leave it alone
     private var pickedSub = false
     private var tracksReady = false
@@ -90,7 +101,7 @@ class PlayerActivity : AppCompatActivity() {
     private var restoreTracks: TrackState? = null   // the same file playing again: put its tracks back
     private var lastState: TrackState? = null       // tracks on screen while it last played (gone once it fails)
     private var lastStateAt = 0L
-    private val tracksReadyRunnable = Runnable { tracksReady = true; applyTrackChoice() }
+    private val tracksReadyRunnable = Runnable { tracksReady = true; applyTrackChoice(); if (videoW == 0) { readVideoSize(); placeCover() } }
     private val applyTracksRunnable = Runnable { applyTrackChoice() }
 
     // Did the file really play? A NAS that does not answer must not count as watched or skip to the next episode.
@@ -106,8 +117,16 @@ class PlayerActivity : AppCompatActivity() {
     @Volatile private var listingSince = 0L
     private var waitingForNas = false
 
+    // A box over subtitles burned into the picture, remembered per folder; ours are drawn on top of it.
+    private var cover: CoverPref? = null
+    private var adjusting = ADJ_NONE                // moving and sizing the box with the remote
+    private var swallowBackUp = false               // the BACK that ended adjusting must not also leave the player
+    private var videoW = 0; private var videoH = 0; private var videoSar = 1f   // the current file's picture
+
     private val hideRunnable = Runnable { hideControls() }
-    private val hideOsdRunnable = Runnable { osd.visibility = View.GONE; miniProgress.visibility = View.GONE }
+    private val hideOsdRunnable = Runnable {
+        if (adjusting != ADJ_NONE) showAdjustHint() else { osd.visibility = View.GONE; miniProgress.visibility = View.GONE }
+    }
     private val applySeekRunnable = Runnable { applySeek() }
 
     /** While the NAS keeps the player waiting (its disks spinning up), say so instead of showing a black screen. */
@@ -123,7 +142,7 @@ class PlayerActivity : AppCompatActivity() {
                 h.removeCallbacks(hideOsdRunnable)
             } else if (waitingForNas) {
                 waitingForNas = false
-                osd.visibility = View.GONE
+                if (adjusting != ADJ_NONE) showAdjustHint() else osd.visibility = View.GONE
                 if (ownTracksKnown && mp?.isPlaying == true) loading.visibility = View.GONE
             }
             h.postDelayed(this, 1000)
@@ -150,11 +169,14 @@ class PlayerActivity : AppCompatActivity() {
         timeCur = findViewById(R.id.timeCur)
         timeTotal = findViewById(R.id.timeTotal)
         btnPlay = findViewById(R.id.btnPlay)
+        coverBox = findViewById(R.id.coverBox)
 
         server = app.servers.get(intent.getStringExtra(EXTRA_SERVER) ?: "") ?: run { finish(); return }
         val path = intent.getStringExtra(EXTRA_PATH) ?: run { finish(); return }
         folder = path.substringBeforeLast('/', "")
         findViewById<TextView>(R.id.title).text = path.substringAfterLast('/')
+        cover = app.folderPrefs.get(server.id, folder)?.cover   // before the player: it changes its options
+        videoLayout.addOnLayoutChangeListener { _, l, t, r, b, ol, ot, or, ob -> if (r - l != or - ol || b - t != ob - ot) placeCover() }
 
         setupControls()
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
@@ -198,6 +220,13 @@ class PlayerActivity : AppCompatActivity() {
             "--no-sub-autodetect-file",
         )
         if (s.subEncoding.isNotBlank()) opts += "--subsdec-encoding=" + s.subEncoding
+        cover?.takeIf { it.on }?.let { c ->
+            // The box lies between the picture and the subtitle layer. Keep subtitles on that layer when a file is
+            // decoded in software too: the OpenGL output would paint them into the picture, under the box.
+            opts += "--vout=android_display,gles2"
+            // on white: black text with a white edge and no shadow (it smudged the letters)
+            if (c.color == CoverPref.WHITE) opts += listOf("--freetype-color=0", "--freetype-outline-color=16777215", "--freetype-shadow-opacity=0")
+        }
         return opts
     }
 
@@ -205,6 +234,8 @@ class PlayerActivity : AppCompatActivity() {
         val lib = LibVLC(this, vlcOptions())
         val p = MediaPlayer(lib)
         p.attachViews(videoLayout, null, true, false)
+        // Subtitles get a layer above the window, so a box over burned-in subtitles (a view) stays under them.
+        videoLayout.findViewById<SurfaceView>(org.videolan.R.id.surface_subtitles)?.setZOrderOnTop(true)
         p.setEventListener { ev -> onPlayerEvent(ev) }
         libVLC = lib; mp = p
         applyScale()
@@ -286,6 +317,8 @@ class PlayerActivity : AppCompatActivity() {
         if (!sameFile) {
             pickedAudio = false; pickedSub = false; announced.clear(); retriedAfterError = false; lastState = null
             folderPref = app.folderPrefs.get(server.id, folder)
+            fileSub = current?.let { app.filePrefs.sub(server.id, it.path) }
+            videoW = 0; videoH = 0; placeCover()
         }
         currentUrl = url; currentStart = startMs
         val m = VlcMedia(lib, Uri.parse(url))
@@ -298,34 +331,25 @@ class PlayerActivity : AppCompatActivity() {
         p.play()
         if (subDelayMs != 0L) p.spuDelay = subDelayMs * 1000
         if (keepSubs != null) { keepSubs.forEach { addSub(it, it == restore?.spuUrl) }; return }
-        // auto-load external subtitles that share the video's name (movie.mkv -> movie.zh.srt, movie.ass ...)
+        // Auto-load the subtitle files named after the video (movie.mkv -> movie.zh.srt, movie.ass ...).
+        // The subtitle the file starts with: the one picked by hand for it; else, until then, a file named after
+        // it; else the folder's choice. A file goes first and is shown; with another choice (a track of the video,
+        // or none) the files are only loaded, and the choice is made once the tracks are known.
         val name = current?.name ?: ""
-        val base = Media.baseName(name).lowercase()
-        val matches = folderSubs.filter { Media.baseName(it.name).lowercase().let { b -> b == base || b.startsWith("$base.") || b.startsWith("${base}_") || b.startsWith("$base ") } }
-            .sortedByDescending { subScore(it.name) }
-        val auto = if (matches.isEmpty() && playlist.size == 1 && folderSubs.size == 1) folderSubs else matches
-        // The folder's remembered subtitle file, as named for this episode, goes first and is shown. With another
-        // remembered choice (a track of the video, or none) the files are only loaded: the choice is made once
-        // the tracks are known. Without one, the best-named file is shown.
-        val sub = folderPref?.sub
-        val wanted = if (sub?.kind == SubPref.FILE && sub.file != null && sub.video != null)
-            Media.matchingSub(sub.file, sub.video, name, folderSubs.map { it.name })?.let { n -> folderSubs.firstOrNull { it.name == n } }
-        else null
-        wantedSubUrl = wanted?.let { app.stream.url(server.id, it.path) }
-        val show = wanted != null || sub == null || sub.kind == SubPref.FILE
-        (listOfNotNull(wanted) + auto.filter { it.path != wanted?.path })
-            .forEachIndexed { i, s -> addSub(app.stream.url(server.id, s.path), show && i == 0) }
+        val subNames = folderSubs.map { it.name }
+        val named = Media.namedSubs(name, subNames)
+        val auto = if (named.isEmpty() && playlist.size == 1 && folderSubs.size == 1) subNames else named
+        val start = Media.startSub(fileSub, folderPref?.sub, name, subNames)
+        val sub = start.pref
+        subChoice = sub
+        subSource = when { sub == null -> SUB_NONE; fileSub != null -> SUB_OWN; start.named -> SUB_NAMED; else -> SUB_FOLDER }
+        wantedSubUrl = start.file?.let { folderSubUrl(it) }
+        val show = start.file != null || sub == null || sub.kind == SubPref.FILE
+        (listOfNotNull(start.file) + auto.filter { it != start.file })
+            .forEachIndexed { i, n -> addSub(folderSubUrl(n), show && i == 0) }
     }
 
-    private fun subScore(n: String): Int {
-        val l = n.lowercase()
-        return when {
-            Regex("cht|tc|big5|zh-tw|zh_tw|繁|trad").containsMatchIn(l) -> 5
-            Regex("chs|sc|gb|zh-cn|zh_cn|簡|简|chi|zho|zh|chinese|中").containsMatchIn(l) -> 4
-            Regex("\\.ass$|\\.ssa$").containsMatchIn(l) -> 2
-            else -> 1
-        }
-    }
+    private fun folderSubUrl(name: String) = app.stream.url(server.id, folderSubs.first { it.name == name }.path)
 
     private fun addSub(url: String, select: Boolean) {
         mp?.addSlave(IMedia.Slave.Type.Subtitle, Uri.parse(url), select)
@@ -375,6 +399,7 @@ class PlayerActivity : AppCompatActivity() {
                     h.removeCallbacks(applyTracksRunnable); h.postDelayed(applyTracksRunnable, 400)
                 }
             }
+            MediaPlayer.Event.Vout -> if (ev.voutCount > 0) { readVideoSize(); placeCover() }
             MediaPlayer.Event.EndReached -> onEnd()
             MediaPlayer.Event.EncounteredError -> if (!endHandled) { endHandled = true; handleFailure() }
         }
@@ -430,14 +455,15 @@ class PlayerActivity : AppCompatActivity() {
             return
         }
         val pref = folderPref
-        val applied = ArrayList<String>()
+        val applied = ArrayList<String>()   // what the folder's choices did
+        var namedLabel: String? = null      // the subtitle file named after this video, used on its first play
         if (!pickedAudio) pref?.audio?.let { a ->
             matchTrack(audioTracks(), a)?.let { t ->
                 if (t.id != p.audioTrack) p.setAudioTrack(t.id)
                 applied += "🎵 " + trackLabel(t.name, t.id, "音軌")
             }
         }
-        val s = pref?.sub
+        val s = subChoice
         if (!pickedSub && s == null) pickDefaultSubtitle()
         if (!pickedSub && s != null) {
             var label: String? = null
@@ -451,11 +477,18 @@ class PlayerActivity : AppCompatActivity() {
                 else -> null
             }
             if (spu != null && spu != p.spuTrack) p.setSpuTrack(spu)
-            label?.let { applied += it }
+            when (subSource) {
+                SUB_FOLDER -> label?.let { applied += it }
+                SUB_NAMED -> namedLabel = label
+            }
         }
-        if (applied.any { it !in announced }) {
-            announced += applied
-            flashOsd("📁 照這個資料夾的設定：" + applied.joinToString("　"), 3000)
+        val news = (applied + listOfNotNull(namedLabel)).filter { it !in announced }
+        if (news.isNotEmpty()) {
+            announced += news
+            val lines = ArrayList<String>()
+            if (applied.isNotEmpty()) lines += "📁 照這個資料夾的設定：" + applied.joinToString("　")
+            namedLabel?.let { lines += "📄 這集有同名字幕檔，先用它：" + it.removePrefix("📄 ") }
+            flashOsd(lines.joinToString("\n"), 3500)
         }
     }
 
@@ -468,6 +501,7 @@ class PlayerActivity : AppCompatActivity() {
     private fun rememberSub(pref: SubPref, msg: String) {
         pickedSub = true
         app.folderPrefs.setSub(server.id, folder, pref)
+        current?.let { app.filePrefs.setSub(server.id, it.path, pref); fileSub = pref }
         flashOsd(msg, 3500)
     }
 
@@ -574,7 +608,7 @@ class PlayerActivity : AppCompatActivity() {
             for (v in listOf(controls, topBar)) { v.alpha = 0f; v.visibility = View.VISIBLE; v.animate().alpha(1f).setDuration(150).start() }
             mp?.let { updateTime(it.time) }
             (focus ?: btnPlay).requestFocus()
-            liftSubtitles(true)
+            placeSubtitles()
             placeOsd()
         } else focus?.requestFocus()
         scheduleHide()
@@ -586,24 +620,166 @@ class PlayerActivity : AppCompatActivity() {
         h.removeCallbacks(hideRunnable)
         for (v in listOf(controls, topBar)) v.animate().alpha(0f).setDuration(150).withEndAction { if (!controlsVisible) v.visibility = View.GONE }.start()
         findViewById<View>(R.id.root).requestFocus()
-        liftSubtitles(false)
+        placeSubtitles()
         placeOsd()
     }
 
-    /** Subtitles sit at the bottom of the picture, behind the control bar; move them above it while it is shown. */
-    private fun liftSubtitles(up: Boolean) {
+    /**
+     * Subtitles sit at the bottom of the picture. With a box over burned-in subtitles they move into the box,
+     * and while the control bar is shown, above it.
+     */
+    private fun placeSubtitles() {
         val sv = videoLayout.findViewById<View>(org.videolan.R.id.surface_subtitles) ?: return
         var lift = 0f
-        if (up) {
+        val c = cover; val r = videoRect()
+        // VLC puts a subtitle's lower edge about SUB_MARGIN above the picture's: put it just inside the box
+        if (c != null && c.on && r != null) lift = r.height() * (c.bottom + SUB_GAP - SUB_MARGIN) / 1000f
+        if (controlsVisible) {
             val root = findViewById<View>(R.id.root)
             val lp = controls.layoutParams as ViewGroup.MarginLayoutParams
             val barTop = root.height - lp.height - lp.bottomMargin
-            val a = IntArray(2); val r = IntArray(2)
-            sv.getLocationInWindow(a); root.getLocationInWindow(r)
-            val subBottom = a[1] - r[1] - sv.translationY + sv.height
-            lift = (subBottom - barTop).coerceIn(0f, root.height / 3f)
+            val a = IntArray(2); val rr = IntArray(2)
+            sv.getLocationInWindow(a); root.getLocationInWindow(rr)
+            val subBottom = a[1] - rr[1] - sv.translationY + sv.height
+            lift = maxOf(lift, (subBottom - barTop).coerceIn(0f, root.height / 3f))
         }
-        sv.animate().translationY(-lift).setDuration(150).start()
+        if (sv.translationY != -lift) sv.animate().translationY(-lift).setDuration(150).start()
+    }
+
+    // ---------------------------------------------------------------- box over burned-in subtitles
+
+    private fun readVideoSize() {
+        val t = mp?.currentVideoTrack ?: return
+        if (t.width <= 0 || t.height <= 0) return
+        videoW = t.width; videoH = t.height
+        videoSar = if (t.sarNum > 0 && t.sarDen > 0) t.sarNum.toFloat() / t.sarDen else 1f
+    }
+
+    /** Where the picture is, in the video layout: from its size and the chosen scaling. Null until it is known. */
+    private fun videoRect(): RectF? {
+        val lw = videoLayout.width.toFloat(); val lh = videoLayout.height.toFloat()
+        if (lw <= 0 || lh <= 0 || videoW <= 0 || videoH <= 0) return null
+        val pw = videoW * videoSar; val ph = videoH.toFloat()
+        fun fit(ar: Float) = if (lw / lh > ar) lh * ar to lh else lw to lw / ar
+        val (w, h) = when (scales[scaleIdx].first) {
+            MediaPlayer.ScaleType.SURFACE_FILL -> lw to lh
+            MediaPlayer.ScaleType.SURFACE_FIT_SCREEN -> maxOf(lw / pw, lh / ph).let { k -> pw * k to ph * k }
+            MediaPlayer.ScaleType.SURFACE_16_9 -> fit(16f / 9f)
+            MediaPlayer.ScaleType.SURFACE_4_3 -> fit(4f / 3f)
+            MediaPlayer.ScaleType.SURFACE_ORIGINAL -> pw to ph
+            else -> fit(pw / ph)
+        }
+        return RectF((lw - w) / 2, (lh - h) / 2, (lw + w) / 2, (lh + h) / 2)
+    }
+
+    private fun placeCover() {
+        val c = cover
+        val r = if (c != null && c.on) videoRect() else null
+        if (c == null || r == null) { coverBox.visibility = View.GONE; placeSubtitles(); return }
+        val w = r.width() * c.width / 1000f; val hgt = r.height() * c.height / 1000f
+        val bottom = r.bottom - r.height() * c.bottom / 1000f
+        val lp = coverBox.layoutParams as FrameLayout.LayoutParams
+        lp.gravity = Gravity.TOP or Gravity.START
+        lp.width = w.roundToInt(); lp.height = hgt.roundToInt()
+        lp.leftMargin = (r.centerX() - w / 2).roundToInt(); lp.topMargin = (bottom - hgt).roundToInt()
+        coverBox.layoutParams = lp
+        coverBox.setBackgroundColor(if (c.color == CoverPref.WHITE) Color.WHITE else Color.BLACK)
+        coverBox.visibility = View.VISIBLE
+        placeSubtitles()
+    }
+
+    private fun coverName(c: CoverPref?) = when (c?.color) {
+        CoverPref.BLACK -> "反黑（黑框白字）"; CoverPref.WHITE -> "反白（白框黑字）"; else -> "關"
+    }
+
+    private fun styleMenu() {
+        val on = cover?.on == true
+        val labels = arrayListOf("⬛ 遮蓋影片內建的字幕：${coverName(cover)}")
+        val actions = arrayListOf<() -> Unit>({ coverMenu() })
+        if (on) { labels += "📐 調整遮蓋框的位置與大小…"; actions += { adjustCover() } }
+        labels += "🔤 字幕大小：${arrayOf("小", "標準", "大", "特大")[app.settings.subSize.coerceIn(0, 3)]}"; actions += { subSizeMenu() }
+        pickList("字幕樣式", labels) { actions[it]() }.setOnDismissListener { scheduleHide() }
+    }
+
+    private fun coverMenu() {
+        val cur = cover?.takeIf { it.on }?.color ?: CoverPref.OFF
+        pickList("遮蓋影片內建的字幕", listOf("關閉", "反黑：黑框蓋住，字幕用白字", "反白：白框蓋住，字幕用黑字"), cur) { i ->
+            if (i == cur) return@pickList
+            setCover((cover ?: app.settings.coverGeom).copy(color = i))
+            when {
+                i == CoverPref.OFF -> flashOsd("✔ 已關閉遮蓋框（這個資料夾）", 2500)
+                cur == CoverPref.OFF -> adjustCover()   // just switched on: place it over the burned-in subtitles now
+                else -> flashOsd("✔ 已記住，這個資料夾都用${coverName(cover)}", 2500)
+            }
+        }.setOnDismissListener { scheduleHide() }
+    }
+
+    /** Remembers the box for this folder (and its place and size for the next folder); options may need a new player. */
+    private fun setCover(c: CoverPref) {
+        val before = vlcOptions()
+        cover = c
+        app.folderPrefs.setCover(server.id, folder, c)
+        if (c.on) app.settings.coverGeom = c
+        if (vlcOptions() != before) restartPlayer()
+        placeCover()
+    }
+
+    /** The remote moves and sizes the box on the picture; BACK keeps it. */
+    private fun adjustCover() {
+        if (cover?.on != true) return
+        adjusting = ADJ_HEIGHT
+        hideControls()
+        placeCover()
+        showAdjustHint()
+    }
+
+    private fun pct(v: Int) = if (v % 10 == 0) "${v / 10}%" else "%.1f%%".format(v / 10f)
+
+    private fun showAdjustHint() {
+        val c = cover ?: return
+        val what = if (adjusting == ADJ_WIDTH) "寬度" else "高度"
+        val other = if (adjusting == ADJ_WIDTH) "高度" else "寬度"
+        osd.text = "📐 調整遮蓋框：高 ${pct(c.height)}　寬 ${pct(c.width)}　離底 ${pct(c.bottom)}\n↑↓ 移動　←→ $what　OK 改調$other　返回 完成"
+        osd.visibility = View.VISIBLE; miniProgress.visibility = View.GONE; placeOsd()
+        h.removeCallbacks(hideOsdRunnable)
+    }
+
+    private fun moveCover(dBottom: Int = 0, dHeight: Int = 0, dWidth: Int = 0) {
+        val c = cover ?: return
+        val height = (c.height + dHeight).coerceIn(40, 500)
+        val bottom = (c.bottom + dBottom).coerceIn(0, 1000 - height)
+        val width = (c.width + dWidth).coerceIn(300, 1000)
+        cover = c.copy(bottom = bottom, height = height, width = width)
+        placeCover(); showAdjustHint()
+    }
+
+    private fun finishAdjust(say: Boolean = true) {
+        if (adjusting == ADJ_NONE) return
+        adjusting = ADJ_NONE
+        cover?.let { c -> app.folderPrefs.setCover(server.id, folder, c); if (c.on) app.settings.coverGeom = c }
+        if (say) flashOsd("✔ 已記住，這個資料夾都用這個遮蓋框", 2500) else osd.visibility = View.GONE
+    }
+
+    /** Keys while the box is being adjusted; false: not one of ours. */
+    private fun adjustKey(event: KeyEvent): Boolean {
+        val down = event.action == KeyEvent.ACTION_DOWN
+        val step = if (event.repeatCount > 4) 20 else 10   // 1% of the picture a press, faster when held
+        when (event.keyCode) {
+            KeyEvent.KEYCODE_DPAD_UP -> if (down) moveCover(dBottom = step)
+            KeyEvent.KEYCODE_DPAD_DOWN -> if (down) moveCover(dBottom = -step)
+            KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> if (down) {
+                val d = if (event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT) -step else step
+                if (adjusting == ADJ_WIDTH) moveCover(dWidth = d * 5) else moveCover(dHeight = d)
+            }
+            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> if (down && event.repeatCount == 0) {
+                adjusting = if (adjusting == ADJ_WIDTH) ADJ_HEIGHT else ADJ_WIDTH
+                showAdjustHint()
+            }
+            KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE, KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_INFO ->
+                if (down && event.repeatCount == 0) { swallowBackUp = event.keyCode == KeyEvent.KEYCODE_BACK; finishAdjust() }
+            else -> return false
+        }
+        return true
     }
 
     private fun scheduleHide() {
@@ -679,6 +855,8 @@ class PlayerActivity : AppCompatActivity() {
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val code = event.keyCode
+        if (adjusting != ADJ_NONE && adjustKey(event)) return true
+        if (code == KeyEvent.KEYCODE_BACK && event.action == KeyEvent.ACTION_UP && swallowBackUp) { swallowBackUp = false; return true }
         if (event.action == KeyEvent.ACTION_DOWN) {
             // media keys work in every state
             when (code) {
@@ -759,7 +937,7 @@ class PlayerActivity : AppCompatActivity() {
         labels += "📂 載入資料夾中的字幕檔…"; actions += { folderSubMenu() }
         labels += "🔍 線上搜尋字幕…"; actions += { onlineSubSearch() }
         labels += "⏱ 字幕時間調整（目前 ${"%+.1f".format(subDelayMs / 1000.0)} 秒）"; actions += { subDelayMenu() }
-        labels += "🔤 字幕大小（${arrayOf("小", "標準", "大", "特大")[app.settings.subSize.coerceIn(0, 3)]}）"; actions += { subSizeMenu() }
+        labels += "🎨 字幕樣式：遮蓋內建字幕（${coverName(cover).substringBefore('（')}）、字幕大小…"; actions += { styleMenu() }
         labels += "🈶 字幕編碼（${encLabel(app.settings.subEncoding)}）"; actions += { subEncMenu() }
         pickList("字幕", labels, checked) { actions[it]() }.setOnDismissListener { scheduleHide() }
     }
@@ -912,6 +1090,7 @@ class PlayerActivity : AppCompatActivity() {
     override fun onPause() {
         super.onPause()
         saveProgress()
+        finishAdjust(say = false)
     }
 
     override fun onStop() {
@@ -934,6 +1113,12 @@ class PlayerActivity : AppCompatActivity() {
         const val RESUME_ASK = 0
         const val RESUME_YES = 1
         const val RESUME_NO = 2
+
+        private const val SUB_NONE = 0; private const val SUB_OWN = 1; private const val SUB_NAMED = 2; private const val SUB_FOLDER = 3
+        private const val ADJ_NONE = 0; private const val ADJ_HEIGHT = 1; private const val ADJ_WIDTH = 2
+        /** VLC's gap under a subtitle, and ours inside the box, in thousandths of the picture's height. */
+        private const val SUB_MARGIN = 40
+        private const val SUB_GAP = 15
 
         /** VLC writes track languages in English. */
         private val LANG_ZH = mapOf(

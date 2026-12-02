@@ -1,6 +1,7 @@
 package com.mina.sammyplayer
 
 import android.app.Application
+import com.mina.sammyplayer.data.FilePrefStore
 import com.mina.sammyplayer.data.FolderPrefStore
 import com.mina.sammyplayer.data.HistoryStore
 import com.mina.sammyplayer.data.ServerStore
@@ -14,6 +15,7 @@ class App : Application() {
     lateinit var history: HistoryStore; private set
     lateinit var settings: SettingsStore; private set
     lateinit var folderPrefs: FolderPrefStore; private set
+    lateinit var filePrefs: FilePrefStore; private set
     lateinit var smb: SmbManager; private set
     lateinit var stream: StreamServer; private set
 
@@ -24,6 +26,7 @@ class App : Application() {
         history = HistoryStore(this)
         settings = SettingsStore(this)
         folderPrefs = FolderPrefStore(this)
+        filePrefs = FilePrefStore(this)
         settings.seedOpenSubtitles(unobf(BuildConfig.OS_KEY_SEED), unobf(BuildConfig.OS_USER_SEED), unobf(BuildConfig.OS_PASS_SEED))
         OpenSubtitles.VERSION = BuildConfig.VERSION_NAME
         smb = SmbManager { servers.get(it) }

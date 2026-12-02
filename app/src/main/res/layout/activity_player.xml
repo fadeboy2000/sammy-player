@@ -7,6 +7,10 @@
   <org.videolan.libvlc.util.VLCVideoLayout android:id="@+id/video" android:layout_width="match_parent" android:layout_height="match_parent"
       android:fitsSystemWindows="false"/>
 
+  <!-- covers subtitles burned into the picture; ours are drawn on their own layer above it -->
+  <View android:id="@+id/coverBox" android:layout_width="0dp" android:layout_height="0dp" android:layout_gravity="top|start"
+      android:background="@android:color/black" android:visibility="gone"/>
+
   <ProgressBar android:id="@+id/loading" android:layout_width="56dp" android:layout_height="56dp" android:layout_gravity="center"
       android:indeterminateTint="@color/yellow"/>
 
@@ -49,6 +53,6 @@
   </LinearLayout>
   <!-- messages: drawn above both bars -->
   <TextView android:id="@+id/osd" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="top|center_horizontal"
-      android:layout_marginTop="28dp" android:background="@drawable/bg_osd" android:paddingStart="18dp" android:paddingEnd="18dp" android:paddingTop="8dp" android:paddingBottom="8dp"
+      android:layout_marginTop="28dp" android:background="@drawable/bg_osd" android:gravity="center" android:paddingStart="18dp" android:paddingEnd="18dp" android:paddingTop="8dp" android:paddingBottom="8dp"
       android:textColor="@color/text" android:textSize="20sp" android:textStyle="bold" android:visibility="gone"/>
 </FrameLayout>

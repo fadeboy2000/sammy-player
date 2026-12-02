@@ -16,6 +16,7 @@ import com.hierynomus.smbj.share.DiskShare
 import com.hierynomus.smbj.share.File
 import com.mina.sammyplayer.data.Server
 import com.mina.sammyplayer.data.SmbEntry
+import com.mina.sammyplayer.data.SubPref
 import com.rapid7.client.dcerpc.mssrvs.ServerService
 import com.rapid7.client.dcerpc.transport.SMBTransportFactories
 import java.io.IOException
@@ -68,6 +69,42 @@ object Media {
             for (j in p.indices) if (p[j] != q[j]) { if (change[p[j]] != q[j]) return@mapNotNull null; diff++ }
             if (diff == 0) null else c to diff
         }.minByOrNull { it.second }?.first
+    }
+
+    /** Subtitle files named after [video] ("Ep 01.mkv": "Ep 01.srt", "Ep 01.zh-tw.srt", "Ep 01_chs.ass"), the best first. */
+    fun namedSubs(video: String, subs: List<String>): List<String> {
+        val base = baseName(video).lowercase()
+        return subs.filter { baseName(it).lowercase().let { b -> b == base || b.startsWith("$base.") || b.startsWith("${base}_") || b.startsWith("$base ") } }
+            .sortedByDescending { subScore(it.substring(base.length)) }
+    }
+
+    /** Traditional Chinese first, then other Chinese, then styled (.ass) files. */
+    fun subScore(n: String): Int {
+        val l = n.lowercase()
+        return when {
+            Regex("cht|tc|big5|zh-tw|zh_tw|繁|trad").containsMatchIn(l) -> 5
+            Regex("chs|sc|gb|zh-cn|zh_cn|簡|简|chi|zho|zh|chinese|中").containsMatchIn(l) -> 4
+            Regex("\\.ass$|\\.ssa$").containsMatchIn(l) -> 2
+            else -> 1
+        }
+    }
+
+    /** The subtitle a video starts with; [file] is the subtitle file in its folder that [pref] means, if any. */
+    data class SubStart(val pref: SubPref?, val file: String?, val named: Boolean)
+
+    /**
+     * The subtitle picked by hand for this very file ([own]); else, until one is picked, a subtitle file named
+     * after the video (the folder's kind of file when it has several); else the folder's choice ([folder]).
+     */
+    fun startSub(own: SubPref?, folder: SubPref?, video: String, subs: List<String>): SubStart {
+        fun fileOf(p: SubPref?) = if (p?.kind == SubPref.FILE && p.file != null && p.video != null) matchingSub(p.file, p.video, video, subs) else null
+        if (own != null) return SubStart(own, fileOf(own), false)
+        val named = namedSubs(video, subs)
+        if (named.isNotEmpty()) {
+            val f = fileOf(folder)?.takeIf { it in named } ?: named.first()
+            return SubStart(SubPref(SubPref.FILE, file = f, video = video), f, true)
+        }
+        return SubStart(folder, fileOf(folder), false)
     }
 
     /** natural sort: "ep2" < "ep10" */

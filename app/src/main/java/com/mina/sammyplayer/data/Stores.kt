@@ -125,6 +125,11 @@ class SettingsStore(ctx: Context) {
     var hwDecode: Boolean get() = sp.getBoolean("hw", true); set(v) = sp.edit().putBoolean("hw", v).apply()
     var autoResume: Boolean get() = sp.getBoolean("auto_resume", false); set(v) = sp.edit().putBoolean("auto_resume", v).apply()
 
+    /** The place and size last given to a cover box, for the next folder that gets one. */
+    var coverGeom: CoverPref
+        get() = CoverPref(CoverPref.OFF, sp.getInt("cover_b", CoverPref.DEF_BOTTOM), sp.getInt("cover_h", CoverPref.DEF_HEIGHT), sp.getInt("cover_w", CoverPref.DEF_WIDTH))
+        set(v) = sp.edit().putInt("cover_b", v.bottom).putInt("cover_h", v.height).putInt("cover_w", v.width).apply()
+
     /**
      * Applies the OpenSubtitles account baked into this build. It runs once for each distinct baked-in
      * value: it replaces whatever was typed before (e.g. a mistyped key), and later edits made in
@@ -168,7 +173,22 @@ data class SubPref(val kind: String, val track: TrackPref? = null, val file: Str
     }
 }
 
-data class FolderPref(val audio: TrackPref? = null, val sub: SubPref? = null)
+/**
+ * A box over the picture that hides subtitles burned into the video; the player's own subtitles are drawn on
+ * top of it. Sizes are thousandths of the picture: [bottom] is the gap between the box and the picture's lower
+ * edge, [height] and [width] are the box's size (it is centred across). Turned off, it keeps its place and size.
+ */
+data class CoverPref(val color: Int, val bottom: Int = DEF_BOTTOM, val height: Int = DEF_HEIGHT, val width: Int = DEF_WIDTH) {
+    val on get() = color == BLACK || color == WHITE
+    fun toJson(): JSONObject = JSONObject().put("c", color).put("b", bottom).put("h", height).put("w", width)
+    companion object {
+        const val OFF = 0; const val BLACK = 1; const val WHITE = 2
+        const val DEF_BOTTOM = 20; const val DEF_HEIGHT = 160; const val DEF_WIDTH = 1000
+        fun fromJson(o: JSONObject?) = o?.let { CoverPref(it.optInt("c"), it.optInt("b", DEF_BOTTOM), it.optInt("h", DEF_HEIGHT), it.optInt("w", DEF_WIDTH)) }
+    }
+}
+
+data class FolderPref(val audio: TrackPref? = null, val sub: SubPref? = null, val cover: CoverPref? = null)
 
 /** Audio and subtitle choices remembered per folder, so every episode in it plays the same way. */
 class FolderPrefStore(ctx: Context) {
@@ -177,15 +197,39 @@ class FolderPrefStore(ctx: Context) {
 
     fun get(serverId: String, folder: String): FolderPref? {
         val o = sp.getString(key(serverId, folder), null)?.let { runCatching { JSONObject(it) }.getOrNull() } ?: return null
-        return FolderPref(TrackPref.fromJson(o.optJSONObject("a")), SubPref.fromJson(o.optJSONObject("s")))
+        return FolderPref(TrackPref.fromJson(o.optJSONObject("a")), SubPref.fromJson(o.optJSONObject("s")), CoverPref.fromJson(o.optJSONObject("c")))
     }
 
     fun setAudio(serverId: String, folder: String, t: TrackPref) = put(serverId, folder) { it.copy(audio = t) }
     fun setSub(serverId: String, folder: String, sub: SubPref) = put(serverId, folder) { it.copy(sub = sub) }
+    fun setCover(serverId: String, folder: String, cover: CoverPref) = put(serverId, folder) { it.copy(cover = cover) }
 
     private fun put(serverId: String, folder: String, change: (FolderPref) -> FolderPref) {
         val p = change(get(serverId, folder) ?: FolderPref())
-        val o = JSONObject().put("a", p.audio?.toJson()).put("s", p.sub?.toJson()).put("t", System.currentTimeMillis())
+        val o = JSONObject().put("a", p.audio?.toJson()).put("s", p.sub?.toJson()).put("c", p.cover?.toJson()).put("t", System.currentTimeMillis())
         sp.edit().putString(key(serverId, folder), o.toString()).apply()
+    }
+}
+
+/**
+ * The subtitle picked by hand while one file played. It wins over the folder's choice and over a subtitle
+ * file named after the video, so that file plays the same way next time.
+ */
+class FilePrefStore(ctx: Context) {
+    private val sp = ctx.getSharedPreferences("file_prefs", Context.MODE_PRIVATE)
+    private fun key(serverId: String, path: String) = "$serverId|$path"
+
+    fun sub(serverId: String, path: String): SubPref? =
+        sp.getString(key(serverId, path), null)?.let { runCatching { JSONObject(it) }.getOrNull() }?.let { SubPref.fromJson(it.optJSONObject("s")) }
+
+    fun setSub(serverId: String, path: String, sub: SubPref) {
+        val e = sp.edit().putString(key(serverId, path), JSONObject().put("s", sub.toJson()).put("t", System.currentTimeMillis()).toString())
+        // keep the newest 500 files
+        val all = sp.all
+        if (all.size > 600) {
+            fun time(v: Any?) = (v as? String)?.let { runCatching { JSONObject(it).optLong("t") }.getOrNull() } ?: 0L
+            all.entries.sortedBy { time(it.value) }.take(all.size - 500).forEach { e.remove(it.key) }
+        }
+        e.apply()
     }
 }
