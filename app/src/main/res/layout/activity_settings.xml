@@ -5,6 +5,12 @@
       android:paddingStart="56dp" android:paddingEnd="56dp" android:paddingTop="28dp" android:paddingBottom="40dp">
     <TextView style="@style/SectionTitle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="設定" android:textSize="28sp"/>
 
+    <TextView style="@style/SectionTitle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="18dp" android:text="App 圖示" android:textColor="@color/cyan" android:textSize="20sp"/>
+    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:textColor="@color/text2" android:textSize="14sp"
+        android:text="選一個，回到電視主畫面就會看到新的圖示和橫幅（少數電視要重新開機才會換）。"/>
+    <LinearLayout android:id="@+id/iconChoices" android:layout_width="wrap_content" android:layout_height="wrap_content" android:orientation="horizontal"
+        android:layout_marginTop="4dp" android:padding="8dp" android:clipChildren="false" android:clipToPadding="false"/>
+
     <TextView style="@style/SectionTitle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="18dp" android:text="播放" android:textColor="@color/cyan" android:textSize="20sp"/>
     <LinearLayout android:id="@+id/toggles" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:layout_marginTop="6dp"/>
 

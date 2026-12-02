@@ -3,6 +3,7 @@ package com.mina.sammyplayer.ui
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.widget.EditText
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
@@ -20,6 +21,26 @@ class SettingsActivity : AppCompatActivity() {
         setContentView(R.layout.activity_settings)
         val s = app.settings
         val toggles = findViewById<LinearLayout>(R.id.toggles)
+
+        val choices = findViewById<LinearLayout>(R.id.iconChoices)
+        val cards = AppIcons.all.map { st ->
+            val v = LayoutInflater.from(this).inflate(R.layout.item_icon_choice, choices, false)
+            v.findViewById<ImageView>(R.id.icon).setImageResource(st.preview)
+            v.focusPop(1.08f)
+            choices.addView(v)
+            st to v
+        }
+        fun markIcon() {
+            val cur = AppIcons.current(this)
+            for ((st, v) in cards) v.findViewById<TextView>(R.id.title).text = (if (st === cur) "✔ " else "") + st.label
+        }
+        markIcon()
+        for ((st, v) in cards) v.setOnClickListener {
+            if (AppIcons.current(this) === st) { toast("現在就是「${st.label}」"); return@setOnClickListener }
+            AppIcons.use(this, st)
+            markIcon()
+            toast("圖示換成「${st.label}」了，回主畫面就會看到")
+        }
 
         fun row(label: () -> String, onClick: () -> Unit) {
             val v = LayoutInflater.from(this).inflate(R.layout.item_file, toggles, false)

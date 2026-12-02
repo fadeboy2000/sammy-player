@@ -41,6 +41,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        findViewById<ImageView>(R.id.appIcon).setImageResource(AppIcons.current(this).preview)
         val hist = app.history.all().filter { app.servers.get(it.serverId) != null }.take(40)
         historyList.adapter = HistoryAdapter(hist)
         historyEmpty.visibility = if (hist.isEmpty()) View.VISIBLE else View.GONE
