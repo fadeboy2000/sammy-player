@@ -6,6 +6,7 @@ import android.os.Handler
 import android.os.Looper
 import android.view.KeyEvent
 import android.view.View
+import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.ImageView
 import android.widget.ProgressBar
@@ -69,6 +70,11 @@ class PlayerActivity : AppCompatActivity() {
     private var subDelayMs = 0L
     private var audioDelayMs = 0L
     private val externalSubs = ArrayList<String>()   // urls added as slaves for the current file
+    // VLC names a subtitle file we add just "Track N". Remember which track came from which file:
+    // the file's own tracks exist once it starts playing, and ours are created after that, in order.
+    private val extSubNames = HashMap<Int, String>()
+    private val pendingSubNames = ArrayDeque<String>()
+    private var ownTracksKnown = false
 
     private val hideRunnable = Runnable { hideControls() }
     private val hideOsdRunnable = Runnable { osd.visibility = View.GONE; miniProgress.visibility = View.GONE }
@@ -191,14 +197,9 @@ class PlayerActivity : AppCompatActivity() {
                 loading.visibility = View.GONE
                 mp?.pause()
                 var chosen = false
-                val d = AlertDialog.Builder(this)
-                    .setTitle(e.name)
-                    .setItems(arrayOf("▶  從 ${fmtTime(resumePos)} 繼續看", "⏮  從頭開始")) { _, w ->
-                        chosen = true; playUrl(url, if (w == 0) resumePos else 0)
-                    }
-                    .setOnCancelListener { if (!chosen) { chosen = true; finish() } }
-                    .create()
-                d.show()
+                pickList(e.name, listOf("▶  從 ${fmtTime(resumePos)} 繼續看", "⏮  從頭開始")) { w ->
+                    chosen = true; playUrl(url, if (w == 0) resumePos else 0)
+                }.setOnCancelListener { if (!chosen) { chosen = true; finish() } }
             }
         }
     }
@@ -208,7 +209,7 @@ class PlayerActivity : AppCompatActivity() {
         val lib = libVLC ?: return
         loading.visibility = View.VISIBLE
         tracksChecked = false; endHandled = false; length = 0
-        externalSubs.clear()
+        externalSubs.clear(); extSubNames.clear(); pendingSubNames.clear(); ownTracksKnown = false
         val m = VlcMedia(lib, Uri.parse(url))
         m.setHWDecoderEnabled(app.settings.hwDecode, false)
         m.addOption(":network-caching=3000")
@@ -242,12 +243,14 @@ class PlayerActivity : AppCompatActivity() {
     private fun addSub(url: String, select: Boolean) {
         mp?.addSlave(IMedia.Slave.Type.Subtitle, Uri.parse(url), select)
         externalSubs += url
+        pendingSubNames += Uri.decode(url.substringAfterLast('/')).replace(Regex("^\\d{13}_"), "")
     }
 
     private fun onPlayerEvent(ev: MediaPlayer.Event) {
         val p = mp ?: return
         when (ev.type) {
             MediaPlayer.Event.Playing -> {
+                ownTracksKnown = true
                 loading.visibility = View.GONE
                 btnPlay.setImageResource(R.drawable.ic_pause)
                 if (!tracksChecked) { tracksChecked = true; h.postDelayed({ pickDefaultSubtitle() }, 1200) }
@@ -262,6 +265,9 @@ class PlayerActivity : AppCompatActivity() {
                 val now = System.currentTimeMillis()
                 if (now - lastSave > 5000) { lastSave = now; saveProgress() }
             }
+            MediaPlayer.Event.ESAdded ->
+                if (ev.esChangedType == IMedia.Track.Type.Text && ownTracksKnown && pendingSubNames.isNotEmpty())
+                    extSubNames[ev.esChangedID] = pendingSubNames.removeFirst()
             MediaPlayer.Event.EndReached -> onEnd()
             MediaPlayer.Event.EncounteredError -> {
                 loading.visibility = View.GONE
@@ -343,6 +349,7 @@ class PlayerActivity : AppCompatActivity() {
             for (v in listOf(controls, topBar)) { v.alpha = 0f; v.visibility = View.VISIBLE; v.animate().alpha(1f).setDuration(150).start() }
             mp?.let { updateTime(it.time) }
             (focus ?: btnPlay).requestFocus()
+            liftSubtitles(true)
         } else focus?.requestFocus()
         scheduleHide()
     }
@@ -353,6 +360,23 @@ class PlayerActivity : AppCompatActivity() {
         h.removeCallbacks(hideRunnable)
         for (v in listOf(controls, topBar)) v.animate().alpha(0f).setDuration(150).withEndAction { if (!controlsVisible) v.visibility = View.GONE }.start()
         findViewById<View>(R.id.root).requestFocus()
+        liftSubtitles(false)
+    }
+
+    /** Subtitles sit at the bottom of the picture, behind the control bar; move them above it while it is shown. */
+    private fun liftSubtitles(up: Boolean) {
+        val sv = videoLayout.findViewById<View>(org.videolan.R.id.surface_subtitles) ?: return
+        var lift = 0f
+        if (up) {
+            val root = findViewById<View>(R.id.root)
+            val lp = controls.layoutParams as ViewGroup.MarginLayoutParams
+            val barTop = root.height - lp.height - lp.bottomMargin
+            val a = IntArray(2); val r = IntArray(2)
+            sv.getLocationInWindow(a); root.getLocationInWindow(r)
+            val subBottom = a[1] - r[1] - sv.translationY + sv.height
+            lift = (subBottom - barTop).coerceIn(0f, root.height / 3f)
+        }
+        sv.animate().translationY(-lift).setDuration(150).start()
     }
 
     private fun scheduleHide() {
@@ -441,13 +465,9 @@ class PlayerActivity : AppCompatActivity() {
                 }
             } else {
                 scheduleHide()
-                if (currentFocus === seek) {
-                    when (code) {
-                        KeyEvent.KEYCODE_DPAD_LEFT -> { seekBy(-stepFor(event.repeatCount)); return true }
-                        KeyEvent.KEYCODE_DPAD_RIGHT -> { seekBy(stepFor(event.repeatCount)); return true }
-                        KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> { togglePlay(); return true }
-                    }
-                }
+                // The seek bar is not focusable (it used to swallow LEFT/RIGHT, so the subtitle, audio and
+                // more buttons after it could not be reached with the remote). With the bar shown, LEFT/RIGHT
+                // move between buttons; seeking is done with ⏪/⏩ here or LEFT/RIGHT while the bar is hidden.
                 if (code == KeyEvent.KEYCODE_DPAD_UP && currentFocus?.parent === controls) {
                     findViewById<View>(R.id.btnBack).requestFocus(); return true
                 }
@@ -466,8 +486,13 @@ class PlayerActivity : AppCompatActivity() {
 
     // ---------------------------------------------------------------- menus
 
-    private fun trackLabel(name: String?, id: Int): String = (name ?: "軌道 $id")
-        .replace("Track", "軌道").replace("Disable", "關閉")
+    /** VLC's "Track 2 - [Japanese]" -> "字幕 2 - [日文]"; "日文 - [Japanese]" -> "日文". */
+    private fun trackLabel(name: String?, id: Int, noun: String): String {
+        var s = (name ?: "Track $id").replace(Regex("^Track "), "$noun ")
+        s = s.replace(Regex("\\[([^\\]]+)]")) { m -> "[" + (LANG_ZH[m.groupValues[1]] ?: m.groupValues[1]) + "]" }
+        Regex("^(.+) - \\[(.+)]$").matchEntire(s)?.let { if (it.groupValues[1] == it.groupValues[2]) s = it.groupValues[1] }
+        return s
+    }
 
     private fun subtitleMenu() {
         val p = mp ?: return
@@ -480,7 +505,10 @@ class PlayerActivity : AppCompatActivity() {
         var checked = if (cur == -1) 0 else -1
         tracks.forEach { t ->
             if (t.id == cur) checked = labels.size
-            labels += "💬 " + trackLabel(t.name, t.id); actions += { p.setSpuTrack(t.id) }
+            val vlcName: String? = t.name
+            val file = extSubNames[t.id]?.takeIf { vlcName == null || Regex("^Track \\d+$").matches(vlcName) }
+            labels += if (file != null) "📄 外掛字幕：$file" else "💬 " + trackLabel(t.name, t.id, "字幕")
+            actions += { p.setSpuTrack(t.id) }
         }
         labels += "📂 載入資料夾中的字幕檔…"; actions += { folderSubMenu() }
         labels += "🔍 線上搜尋字幕…"; actions += { onlineSubSearch() }
@@ -579,7 +607,7 @@ class PlayerActivity : AppCompatActivity() {
         var checked = -1
         tracks.forEach { t ->
             if (t.id == p.audioTrack) checked = labels.size
-            labels += "🎵 " + trackLabel(t.name, t.id); actions += { p.setAudioTrack(t.id) }
+            labels += "🎵 " + trackLabel(t.name, t.id, "音軌"); actions += { p.setAudioTrack(t.id) }
         }
         if (tracks.isEmpty()) { labels += "（沒有可選的音軌）"; actions += {} }
         labels += "⏱ 聲音時間調整（目前 ${"%+.1f".format(audioDelayMs / 1000.0)} 秒）"
@@ -652,5 +680,13 @@ class PlayerActivity : AppCompatActivity() {
         const val RESUME_ASK = 0
         const val RESUME_YES = 1
         const val RESUME_NO = 2
+
+        /** VLC writes track languages in English. */
+        private val LANG_ZH = mapOf(
+            "Chinese" to "中文", "Cantonese" to "粵語", "Japanese" to "日文", "English" to "英文", "Korean" to "韓文",
+            "Thai" to "泰文", "Vietnamese" to "越南文", "Indonesian" to "印尼文", "Malay" to "馬來文",
+            "French" to "法文", "German" to "德文", "Spanish" to "西班牙文", "Italian" to "義大利文",
+            "Portuguese" to "葡萄牙文", "Russian" to "俄文", "Arabic" to "阿拉伯文", "Hindi" to "印地文",
+        )
     }
 }

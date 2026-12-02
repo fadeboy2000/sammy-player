@@ -8,6 +8,7 @@ import android.widget.ArrayAdapter
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
+import androidx.core.content.ContextCompat
 import com.mina.sammyplayer.App
 import com.mina.sammyplayer.R
 
@@ -55,7 +56,16 @@ fun Activity.pickList(title: String, items: List<String>, checked: Int = -1, onP
         }
     }
     val d = AlertDialog.Builder(this).setTitle(title).setAdapter(adapter) { _, i -> onPick(i) }.create()
-    d.setOnShowListener { if (checked in items.indices) d.listView?.setSelection(checked) }
+    d.setOnShowListener {
+        d.listView?.let { lv ->
+            // AppCompat's dialog list ignores the theme's listSelector, so the row picked with the
+            // remote was invisible. Set the highlight explicitly and start on the checked row.
+            lv.selector = ContextCompat.getDrawable(this, R.drawable.sel_dialog_item)!!
+            lv.setDrawSelectorOnTop(false)
+            lv.requestFocus()
+            lv.setSelection(if (checked in items.indices) checked else 0)
+        }
+    }
     d.show()
     return d
 }

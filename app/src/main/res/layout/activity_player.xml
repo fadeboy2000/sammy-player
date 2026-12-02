@@ -44,7 +44,7 @@
         android:textColor="@color/text" android:textSize="14sp" android:textStyle="bold" android:fontFeatureSettings="tnum" android:text="00:00"/>
     <SeekBar android:id="@+id/seek" android:layout_width="0dp" android:layout_weight="1" android:layout_height="40dp" android:max="1000"
         android:progressDrawable="@drawable/seek_progress" android:thumb="@drawable/seek_thumb" android:splitTrack="false"
-        android:background="@null" android:focusable="true" android:paddingStart="14dp" android:paddingEnd="14dp"/>
+        android:background="@null" android:focusable="false" android:paddingStart="14dp" android:paddingEnd="14dp"/>
     <TextView android:id="@+id/timeTotal" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginEnd="8dp"
         android:textColor="@color/text2" android:textSize="14sp" android:fontFeatureSettings="tnum" android:text="00:00"/>
     <ImageView android:id="@+id/btnSubs" style="@style/CtlBtn" android:src="@drawable/ic_subtitles" android:contentDescription="字幕"/>
