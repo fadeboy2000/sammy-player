@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/root" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="@android:color/black" android:focusable="true" android:focusableInTouchMode="true">
+
+  <org.videolan.libvlc.util.VLCVideoLayout android:id="@+id/video" android:layout_width="match_parent" android:layout_height="match_parent"
+      android:fitsSystemWindows="false"/>
+
+  <ProgressBar android:id="@+id/loading" android:layout_width="56dp" android:layout_height="56dp" android:layout_gravity="center"
+      android:indeterminateTint="@color/yellow"/>
+
+  <TextView android:id="@+id/osd" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="top|center_horizontal"
+      android:layout_marginTop="28dp" android:background="@drawable/bg_osd" android:paddingStart="18dp" android:paddingEnd="18dp" android:paddingTop="8dp" android:paddingBottom="8dp"
+      android:textColor="@color/text" android:textSize="20sp" android:textStyle="bold" android:visibility="gone"/>
+
+  <ProgressBar android:id="@+id/miniProgress" style="?android:attr/progressBarStyleHorizontal" android:layout_width="match_parent" android:layout_height="4dp"
+      android:layout_gravity="bottom" android:progressDrawable="@drawable/card_progress" android:max="1000" android:visibility="gone"/>
+
+  <!-- top: on-screen back + title (only while controls show) -->
+  <LinearLayout android:id="@+id/topBar" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_gravity="top"
+      android:background="@drawable/bg_top_scrim" android:gravity="center_vertical" android:orientation="horizontal"
+      android:paddingStart="24dp" android:paddingEnd="32dp" android:paddingTop="14dp" android:paddingBottom="28dp" android:visibility="gone">
+    <ImageView android:id="@+id/btnBack" style="@style/CtlBtn" android:src="@drawable/ic_back" android:contentDescription="返回"/>
+    <TextView android:id="@+id/title" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:layout_marginStart="10dp"
+        android:singleLine="true" android:ellipsize="middle" android:textColor="@color/text" android:textSize="17sp" android:textStyle="bold"
+        android:shadowColor="#FF000000" android:shadowRadius="4"/>
+    <TextView android:id="@+id/episode" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="12dp"
+        android:textColor="@color/yellow" android:textSize="15sp" android:textStyle="bold" android:shadowColor="#FF000000" android:shadowRadius="4"/>
+  </LinearLayout>
+
+  <!-- bottom: one compact translucent pill -->
+  <LinearLayout android:id="@+id/controls" android:layout_width="match_parent" android:layout_height="52dp" android:layout_gravity="bottom"
+      android:layout_marginStart="36dp" android:layout_marginEnd="36dp" android:layout_marginBottom="18dp"
+      android:background="@drawable/bg_ctl_bar" android:gravity="center_vertical" android:orientation="horizontal"
+      android:paddingStart="8dp" android:paddingEnd="8dp" android:visibility="gone">
+    <ImageView android:id="@+id/btnPrev" style="@style/CtlBtn" android:src="@drawable/ic_prev" android:contentDescription="上一個"/>
+    <ImageView android:id="@+id/btnRew" style="@style/CtlBtn" android:src="@drawable/ic_rewind" android:contentDescription="倒轉"/>
+    <ImageView android:id="@+id/btnPlay" style="@style/CtlBtn" android:layout_width="44dp" android:layout_height="44dp" android:background="@drawable/bg_ctl_play"
+        android:src="@drawable/ic_pause" android:contentDescription="播放/暫停"/>
+    <ImageView android:id="@+id/btnFf" style="@style/CtlBtn" android:src="@drawable/ic_forward" android:contentDescription="快轉"/>
+    <ImageView android:id="@+id/btnNext" style="@style/CtlBtn" android:src="@drawable/ic_next" android:contentDescription="下一個"/>
+    <TextView android:id="@+id/timeCur" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="10dp"
+        android:textColor="@color/text" android:textSize="14sp" android:textStyle="bold" android:fontFeatureSettings="tnum" android:text="00:00"/>
+    <SeekBar android:id="@+id/seek" android:layout_width="0dp" android:layout_weight="1" android:layout_height="40dp" android:max="1000"
+        android:progressDrawable="@drawable/seek_progress" android:thumb="@drawable/seek_thumb" android:splitTrack="false"
+        android:background="@null" android:focusable="true" android:paddingStart="14dp" android:paddingEnd="14dp"/>
+    <TextView android:id="@+id/timeTotal" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginEnd="8dp"
+        android:textColor="@color/text2" android:textSize="14sp" android:fontFeatureSettings="tnum" android:text="00:00"/>
+    <ImageView android:id="@+id/btnSubs" style="@style/CtlBtn" android:src="@drawable/ic_subtitles" android:contentDescription="字幕"/>
+    <ImageView android:id="@+id/btnAudio" style="@style/CtlBtn" android:src="@drawable/ic_audio" android:contentDescription="音軌"/>
+    <ImageView android:id="@+id/btnMore" style="@style/CtlBtn" android:src="@drawable/ic_tune" android:contentDescription="更多"/>
+  </LinearLayout>
+</FrameLayout>

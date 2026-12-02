@@ -1,0 +1,126 @@
+package com.mina.sammyplayer.data
+
+import android.content.Context
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
+import org.json.JSONArray
+import java.security.KeyStore
+import java.util.UUID
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+
+/** Encrypts saved passwords with an Android Keystore key; falls back to plain text if the keystore is broken. */
+object Crypto {
+    private const val ALIAS = "sammy_pw"
+    private fun key(): SecretKey {
+        val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        (ks.getKey(ALIAS, null) as? SecretKey)?.let { return it }
+        val kg = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+        kg.init(
+            KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).build()
+        )
+        return kg.generateKey()
+    }
+
+    fun enc(s: String): String {
+        if (s.isEmpty()) return ""
+        return try {
+            val c = Cipher.getInstance("AES/GCM/NoPadding"); c.init(Cipher.ENCRYPT_MODE, key())
+            "k1:" + Base64.encodeToString(c.iv, Base64.NO_WRAP) + ":" +
+                Base64.encodeToString(c.doFinal(s.toByteArray()), Base64.NO_WRAP)
+        } catch (e: Exception) { "p:$s" }
+    }
+
+    fun dec(s: String): String {
+        if (s.startsWith("p:")) return s.substring(2)
+        if (!s.startsWith("k1:")) return s
+        return try {
+            val parts = s.split(":")
+            val c = Cipher.getInstance("AES/GCM/NoPadding")
+            c.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, Base64.decode(parts[1], Base64.NO_WRAP)))
+            String(c.doFinal(Base64.decode(parts[2], Base64.NO_WRAP)))
+        } catch (e: Exception) { "" }
+    }
+}
+
+class ServerStore(ctx: Context) {
+    private val sp = ctx.getSharedPreferences("servers", Context.MODE_PRIVATE)
+    @Volatile private var cache: List<Server>? = null
+
+    fun all(): List<Server> = cache ?: run {
+        val arr = JSONArray(sp.getString("list", "[]"))
+        (0 until arr.length()).map { Server.fromJson(arr.getJSONObject(it), Crypto::dec) }.also { cache = it }
+    }
+
+    fun get(id: String) = all().firstOrNull { it.id == id }
+
+    fun save(s: Server) {
+        val list = all().toMutableList()
+        val i = list.indexOfFirst { it.id == s.id }
+        if (i >= 0) list[i] = s else list.add(s)
+        write(list)
+    }
+
+    fun delete(id: String) = write(all().filterNot { it.id == id })
+
+    private fun write(list: List<Server>) {
+        val arr = JSONArray(); list.forEach { arr.put(it.toJson(Crypto::enc)) }
+        sp.edit().putString("list", arr.toString()).apply()
+        cache = list
+    }
+
+    fun lastFolder(id: String): String? = sp.getString("last_$id", null)
+    fun setLastFolder(id: String, path: String) = sp.edit().putString("last_$id", path).apply()
+
+    companion object { fun newId() = UUID.randomUUID().toString().take(8) }
+}
+
+class HistoryStore(ctx: Context) {
+    private val sp = ctx.getSharedPreferences("history", Context.MODE_PRIVATE)
+    private val lock = Any()
+    private var cache: MutableList<HistoryItem>? = null
+
+    private fun load(): MutableList<HistoryItem> = cache ?: run {
+        val arr = JSONArray(sp.getString("list", "[]"))
+        (0 until arr.length()).map { HistoryItem.fromJson(arr.getJSONObject(it)) }.toMutableList().also { cache = it }
+    }
+
+    fun all(): List<HistoryItem> = synchronized(lock) { load().sortedByDescending { it.updatedAt } }
+
+    fun get(serverId: String, path: String) = synchronized(lock) { load().firstOrNull { it.serverId == serverId && it.path == path } }
+
+    fun put(item: HistoryItem) = synchronized(lock) {
+        val l = load(); l.removeAll { it.key == item.key }; l.add(item)
+        l.sortByDescending { it.updatedAt }
+        while (l.size > 300) l.removeAt(l.size - 1)
+        persist(l)
+    }
+
+    fun remove(key: String) = synchronized(lock) { val l = load(); l.removeAll { it.key == key }; persist(l) }
+    fun clear() = synchronized(lock) { persist(mutableListOf()) }
+
+    private fun persist(l: MutableList<HistoryItem>) {
+        val arr = JSONArray(); l.forEach { arr.put(it.toJson()) }
+        sp.edit().putString("list", arr.toString()).apply()
+        cache = l
+    }
+}
+
+class SettingsStore(ctx: Context) {
+    private val sp = ctx.getSharedPreferences("settings", Context.MODE_PRIVATE)
+    var osApiKey: String get() = sp.getString("os_key", "")!!; set(v) = sp.edit().putString("os_key", v.trim()).apply()
+    var osUser: String get() = sp.getString("os_user", "")!!; set(v) = sp.edit().putString("os_user", v.trim()).apply()
+    var osPass: String get() = Crypto.dec(sp.getString("os_pass", "")!!); set(v) = sp.edit().putString("os_pass", Crypto.enc(v)).apply()
+    var osLangs: String get() = sp.getString("os_langs", "zh-tw,zh-cn,en")!!; set(v) = sp.edit().putString("os_langs", v.trim()).apply()
+    var subEncoding: String get() = sp.getString("sub_enc", "")!!; set(v) = sp.edit().putString("sub_enc", v).apply()
+    var subSize: Int get() = sp.getInt("sub_size", 1); set(v) = sp.edit().putInt("sub_size", v).apply()  // 0 small 1 normal 2 large 3 huge
+    var seekStep: Int get() = sp.getInt("seek_step", 10); set(v) = sp.edit().putInt("seek_step", v).apply()
+    var autoNext: Boolean get() = sp.getBoolean("auto_next", true); set(v) = sp.edit().putBoolean("auto_next", v).apply()
+    var hwDecode: Boolean get() = sp.getBoolean("hw", true); set(v) = sp.edit().putBoolean("hw", v).apply()
+    var autoResume: Boolean get() = sp.getBoolean("auto_resume", false); set(v) = sp.edit().putBoolean("auto_resume", v).apply()
+}

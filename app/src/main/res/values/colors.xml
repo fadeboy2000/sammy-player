@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="bg">#FF16131F</color>
+    <color name="surface">#FF262038</color>
+    <color name="surface2">#FF332A4A</color>
+    <color name="yellow">#FFFFD400</color>
+    <color name="pink">#FFFF3D8B</color>
+    <color name="cyan">#FF00D9FF</color>
+    <color name="lime">#FFB6FF3B</color>
+    <color name="orange">#FFFF8A00</color>
+    <color name="ink">#FF16131F</color>
+    <color name="text">#FFFFFFFF</color>
+    <color name="text2">#FFC8C2DA</color>
+    <color name="scrim">#B3100C18</color>
+</resources>

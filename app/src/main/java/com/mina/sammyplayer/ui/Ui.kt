@@ -1,0 +1,66 @@
+package com.mina.sammyplayer.ui
+
+import android.app.Activity
+import android.content.Context
+import android.view.View
+import android.view.ViewGroup
+import android.widget.ArrayAdapter
+import android.widget.TextView
+import android.widget.Toast
+import androidx.appcompat.app.AlertDialog
+import com.mina.sammyplayer.App
+import com.mina.sammyplayer.R
+
+val Activity.app get() = application as App
+
+fun fmtTime(ms: Long): String {
+    if (ms < 0) return "--:--"
+    val t = ms / 1000; val h = t / 3600; val m = (t % 3600) / 60; val s = t % 60
+    return if (h > 0) "%d:%02d:%02d".format(h, m, s) else "%02d:%02d".format(m, s)
+}
+
+fun fmtSize(b: Long): String = when {
+    b >= 1L shl 30 -> "%.1f GB".format(b / (1L shl 30).toDouble())
+    b >= 1L shl 20 -> "%.0f MB".format(b / (1L shl 20).toDouble())
+    b >= 1L shl 10 -> "%.0f KB".format(b / 1024.0)
+    else -> "$b B"
+}
+
+fun fmtAgo(t: Long): String {
+    val d = (System.currentTimeMillis() - t) / 1000
+    return when {
+        d < 60 -> "剛剛"; d < 3600 -> "${d / 60} 分鐘前"; d < 86400 -> "${d / 3600} 小時前"
+        d < 86400 * 30 -> "${d / 86400} 天前"; else -> "${d / 86400 / 30} 個月前"
+    }
+}
+
+fun Context.toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+
+/** Pop-out on focus, the playful TV way. */
+fun View.focusPop(scale: Float = 1.06f) {
+    val prev = onFocusChangeListener
+    setOnFocusChangeListener { v, f ->
+        v.animate().scaleX(if (f) scale else 1f).scaleY(if (f) scale else 1f).translationZ(if (f) 12f else 0f).setDuration(120).start()
+        prev?.onFocusChange(v, f)
+    }
+}
+
+/** Single-choice list dialog with big TV-friendly rows. */
+fun Activity.pickList(title: String, items: List<String>, checked: Int = -1, onPick: (Int) -> Unit): AlertDialog {
+    val adapter = object : ArrayAdapter<String>(this, R.layout.item_dialog, R.id.text, items) {
+        override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
+            val v = super.getView(position, convertView, parent)
+            v.findViewById<TextView>(R.id.text).text = (if (position == checked) "✔  " else "     ") + items[position]
+            return v
+        }
+    }
+    val d = AlertDialog.Builder(this).setTitle(title).setAdapter(adapter) { _, i -> onPick(i) }.create()
+    d.setOnShowListener { if (checked in items.indices) d.listView?.setSelection(checked) }
+    d.show()
+    return d
+}
+
+fun Activity.confirm(title: String, msg: String, ok: String = "確定", onOk: () -> Unit) {
+    AlertDialog.Builder(this).setTitle(title).setMessage(msg)
+        .setPositiveButton(ok) { _, _ -> onOk() }.setNegativeButton("取消", null).show()
+}
