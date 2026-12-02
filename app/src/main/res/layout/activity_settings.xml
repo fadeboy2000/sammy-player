@@ -17,7 +17,11 @@
       <EditText android:id="@+id/osPass" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:layout_marginStart="12dp" android:hint="密碼（選填）" android:inputType="textPassword"/>
     </LinearLayout>
     <EditText android:id="@+id/osLangs" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:hint="字幕語言，例如 zh-tw,zh-cn,en"/>
-    <TextView android:id="@+id/btnSave" style="@style/Pill" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="16dp" android:text="✔ 儲存"/>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="16dp" android:gravity="center_vertical">
+      <TextView android:id="@+id/btnSave" style="@style/Pill" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="✔ 儲存"/>
+      <TextView android:id="@+id/btnTestOs" style="@style/Pill" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="16dp" android:text="🔍 測試字幕帳號"/>
+      <TextView android:id="@+id/osStatus" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:layout_marginStart="16dp" android:textColor="@color/text2" android:textSize="15sp"/>
+    </LinearLayout>
 
     <TextView android:id="@+id/about" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="28dp" android:textColor="@color/text2" android:textSize="13sp"/>
   </LinearLayout>

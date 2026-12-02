@@ -6,6 +6,7 @@ import com.mina.sammyplayer.data.ServerStore
 import com.mina.sammyplayer.data.SettingsStore
 import com.mina.sammyplayer.smb.SmbManager
 import com.mina.sammyplayer.smb.StreamServer
+import com.mina.sammyplayer.subs.OpenSubtitles
 
 class App : Application() {
     lateinit var servers: ServerStore; private set
@@ -20,9 +21,18 @@ class App : Application() {
         servers = ServerStore(this)
         history = HistoryStore(this)
         settings = SettingsStore(this)
+        settings.seedOpenSubtitles(unobf(BuildConfig.OS_KEY_SEED), unobf(BuildConfig.OS_USER_SEED), unobf(BuildConfig.OS_PASS_SEED))
+        OpenSubtitles.VERSION = BuildConfig.VERSION_NAME
         smb = SmbManager { servers.get(it) }
         stream = StreamServer(smb)
         stream.start()
+    }
+
+    private fun unobf(s: String): String {
+        if (s.isEmpty()) return ""
+        val k = "SammyPlayer-wa".toByteArray()
+        val b = android.util.Base64.decode(s, android.util.Base64.NO_WRAP)
+        return String(ByteArray(b.size) { (b[it].toInt() xor k[it % k.size].toInt()).toByte() }, Charsets.UTF_8)
     }
 
     companion object {

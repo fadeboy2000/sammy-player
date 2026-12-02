@@ -6,6 +6,11 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
+import androidx.lifecycle.lifecycleScope
+import com.mina.sammyplayer.subs.OpenSubtitles
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import com.mina.sammyplayer.BuildConfig
 import com.mina.sammyplayer.R
 
@@ -40,12 +45,34 @@ class SettingsActivity : AppCompatActivity() {
         val user = findViewById<EditText>(R.id.osUser).apply { setText(s.osUser) }
         val pass = findViewById<EditText>(R.id.osPass).apply { setText(s.osPass) }
         val langs = findViewById<EditText>(R.id.osLangs).apply { setText(s.osLangs) }
+        fun saveOs() {
+            s.osApiKey = key.text.toString(); s.osUser = user.text.toString(); s.osPass = pass.text.toString()
+            s.osLangs = langs.text.toString().ifBlank { "zh-tw,zh-cn,en" }
+        }
         findViewById<TextView>(R.id.btnSave).apply {
             focusPop(1.08f)
+            setOnClickListener { saveOs(); toast("已儲存"); finish() }
+        }
+        val status = findViewById<TextView>(R.id.osStatus)
+        findViewById<TextView>(R.id.btnTestOs).apply {
+            focusPop(1.08f)
             setOnClickListener {
-                s.osApiKey = key.text.toString(); s.osUser = user.text.toString(); s.osPass = pass.text.toString()
-                s.osLangs = langs.text.toString().ifBlank { "zh-tw,zh-cn,en" }
-                toast("已儲存"); finish()
+                saveOs()
+                if (s.osApiKey.isBlank()) { status.text = "請先填 API 金鑰"; return@setOnClickListener }
+                status.setTextColor(getColor(R.color.text2)); status.text = "測試中…"
+                lifecycleScope.launch {
+                    val res = withContext(Dispatchers.IO) {
+                        runCatching {
+                            val os = OpenSubtitles(s.osApiKey, s.osUser, s.osPass)
+                            val loginMsg = if (s.osUser.isBlank()) "未填帳號（匿名下載）"
+                                else runCatching { os.login(); "帳號登入成功" }.getOrElse { "帳號登入失敗：${it.message}（仍可匿名下載）" }
+                            val n = os.search("the matrix", null, s.osLangs).size
+                            "✔ API 金鑰可用，搜尋到 $n 筆；$loginMsg"
+                        }
+                    }
+                    res.onSuccess { status.setTextColor(getColor(R.color.wakatake)); status.text = it }
+                    res.onFailure { status.setTextColor(getColor(R.color.kin)); status.text = "✘ ${it.message}" }
+                }
             }
         }
         findViewById<TextView>(R.id.about).text = "Sammy 播放器 v${BuildConfig.VERSION_NAME} · 播放核心 libVLC（LGPL）· SMB：smbj"

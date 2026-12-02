@@ -123,4 +123,20 @@ class SettingsStore(ctx: Context) {
     var autoNext: Boolean get() = sp.getBoolean("auto_next", true); set(v) = sp.edit().putBoolean("auto_next", v).apply()
     var hwDecode: Boolean get() = sp.getBoolean("hw", true); set(v) = sp.edit().putBoolean("hw", v).apply()
     var autoResume: Boolean get() = sp.getBoolean("auto_resume", false); set(v) = sp.edit().putBoolean("auto_resume", v).apply()
+
+    /**
+     * Applies the OpenSubtitles account baked into this build. It runs once for each distinct baked-in
+     * value: it replaces whatever was typed before (e.g. a mistyped key), and later edits made in
+     * Settings are kept. A build without baked-in values changes nothing.
+     */
+    fun seedOpenSubtitles(key: String, user: String, pass: String) {
+        if (key.isBlank() && user.isBlank() && pass.isBlank()) return
+        val id = listOf(key, user, pass).joinToString("\u0000").hashCode()
+        if (sp.contains("os_seed_id") && sp.getInt("os_seed_id", 0) == id) return
+        val e = sp.edit()
+        if (key.isNotBlank()) e.putString("os_key", key.trim())
+        if (user.isNotBlank()) e.putString("os_user", user.trim())
+        if (pass.isNotEmpty()) e.putString("os_pass", Crypto.enc(pass))
+        e.putInt("os_seed_id", id).apply()
+    }
 }

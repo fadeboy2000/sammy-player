@@ -1,6 +1,21 @@
+import java.util.Base64
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
+}
+
+
+// Optional build-time defaults for the OpenSubtitles account (secrets.properties is git-ignored
+// and never copied into the source backup). Values are lightly obfuscated, not encrypted.
+val osSecrets = Properties().apply {
+    rootProject.file("secrets.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
+}
+fun obf(v: String): String {
+    val k = "SammyPlayer-wa".toByteArray()
+    val b = v.toByteArray(Charsets.UTF_8)
+    return Base64.getEncoder().encodeToString(ByteArray(b.size) { (b[it].toInt() xor k[it % k.size].toInt()).toByte() })
 }
 
 android {
@@ -12,9 +27,12 @@ android {
         applicationId = "com.mina.sammyplayer"
         minSdk = 23
         targetSdk = 34
-        versionCode = 5
-        versionName = "1.4.0"
+        versionCode = 6
+        versionName = "1.5.0"
         ndk { abiFilters += listOf("armeabi-v7a", "arm64-v8a") }
+        buildConfigField("String", "OS_KEY_SEED", "\"${obf(osSecrets.getProperty("OS_API_KEY", ""))}\"")
+        buildConfigField("String", "OS_USER_SEED", "\"${obf(osSecrets.getProperty("OS_USER", ""))}\"")
+        buildConfigField("String", "OS_PASS_SEED", "\"${obf(osSecrets.getProperty("OS_PASS", ""))}\"")
     }
 
     signingConfigs {
@@ -59,4 +77,4 @@ dependencies {
 kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
 
 android.testOptions.unitTests.isReturnDefaultValues = true
-dependencies { testImplementation("junit:junit:4.13.2") }
+dependencies { testImplementation("junit:junit:4.13.2"); testImplementation("org.json:json:20240303") }

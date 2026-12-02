@@ -4,6 +4,7 @@ app/build/
 local.properties
 *.iml
 .idea/
+secrets.properties
 keystore.properties
 *.apk
 sammy-release.jks
