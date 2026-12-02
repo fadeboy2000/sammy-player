@@ -1,9 +1,11 @@
 package com.mina.sammyplayer.smb
 
 import com.hierynomus.msdtyp.AccessMask
+import com.hierynomus.mserref.NtStatus
 import com.hierynomus.msfscc.FileAttributes
 import com.hierynomus.mssmb2.SMB2CreateDisposition
 import com.hierynomus.mssmb2.SMB2ShareAccess
+import com.hierynomus.mssmb2.SMBApiException
 import com.hierynomus.security.bc.BCSecurityProvider
 import com.hierynomus.smbj.SMBClient
 import com.hierynomus.smbj.SmbConfig
@@ -35,6 +37,39 @@ object Media {
     fun isSub(name: String) = ext(name) in SUBS && ext(name) != "txt"
     fun baseName(name: String) = name.substringBeforeLast('.')
 
+    private val DIGITS = Regex("\\d+")
+    private val CRC_TAG = Regex("\\[[0-9A-Fa-f]{8}]")   // "[5F3A2B91]" in anime release names
+    private fun numbers(s: String) = DIGITS.findAll(s).map { it.value.trimStart('0').ifEmpty { "0" } }.toList()
+
+    /**
+     * The file in [subs] that is to [video] what [pickedSub] was to [pickedVideo], e.g. "Show 03.cht.srt" picked
+     * for "Show 03.mkv" gives "Show 04.cht.srt" for "Show 04.mkv"; null when there is none.
+     */
+    fun matchingSub(pickedSub: String, pickedVideo: String, video: String, subs: List<String>): String? {
+        if (video.equals(pickedVideo, ignoreCase = true)) return subs.firstOrNull { it.equals(pickedSub, ignoreCase = true) }
+        val b0 = baseName(pickedVideo); val b1 = baseName(video)
+        // named after the video plus an ending ("<video>.cht.ass"): the other video's name with the same ending
+        if (pickedSub.startsWith(b0, ignoreCase = true)) {
+            val want = b1 + pickedSub.substring(b0.length)
+            subs.firstOrNull { it.equals(want, ignoreCase = true) }?.let { return it }
+        }
+        // otherwise the numbers that differ between the two video names (the episode) differ the same way
+        // between the two subtitle names, and the rest of the name is the same
+        val n0 = numbers(CRC_TAG.replace(b0, "")); val n1 = numbers(CRC_TAG.replace(b1, ""))
+        if (n0.size != n1.size) return null
+        val change = HashMap<String, String>()
+        for (i in n0.indices) if (n0[i] != n1[i] && change.put(n0[i], n1[i]).let { it != null && it != n1[i] }) return null
+        if (change.isEmpty()) return null
+        val shape = DIGITS.replace(pickedSub, "#").lowercase()
+        val p = numbers(pickedSub)
+        return subs.filter { DIGITS.replace(it, "#").lowercase() == shape }.mapNotNull { c ->
+            val q = numbers(c)
+            var diff = 0
+            for (j in p.indices) if (p[j] != q[j]) { if (change[p[j]] != q[j]) return@mapNotNull null; diff++ }
+            if (diff == 0) null else c to diff
+        }.minByOrNull { it.second }?.first
+    }
+
     /** natural sort: "ep2" < "ep10" */
     val naturalOrder = Comparator<String> { a, b ->
         val ra = Regex("\\d+|\\D+").findAll(a.lowercase()).map { it.value }.toList()
@@ -55,8 +90,12 @@ class SmbManager(private val lookup: (String) -> Server?) {
     private val client = SMBClient(
         SmbConfig.builder()
             .withSecurityProvider(BCSecurityProvider())
-            .withTimeout(30, TimeUnit.SECONDS)
-            .withSoTimeout(60, TimeUnit.SECONDS)
+            .withTransactTimeout(30, TimeUnit.SECONDS)   // listing, opening files
+            .withWriteTimeout(60, TimeUnit.SECONDS)
+            // A NAS whose disks are asleep answers the first read only after spinning them up.
+            .withReadTimeout(120, TimeUnit.SECONDS)
+            // The socket timeout must outlast a read: when it fires, smbj drops the whole connection.
+            .withSoTimeout(150, TimeUnit.SECONDS)
             .withReadBufferSize(1 shl 20)
             .withMultiProtocolNegotiate(true)
             .withDfsEnabled(false)
@@ -96,9 +135,23 @@ class SmbManager(private val lookup: (String) -> Server?) {
         return sh
     }
 
+    /** Runs [block]; if the connection itself failed, runs it once more on a new connection. */
     private fun <T> retry(block: (fresh: Boolean) -> T): T = try { block(false) } catch (e: Exception) {
-        if (e.message?.startsWith("登入失敗") == true) throw e
+        if (e.message?.startsWith("登入失敗") == true || !isConnectionProblem(e)) throw e
         block(true)
+    }
+
+    /**
+     * A missing file or a permission error is not fixed by reconnecting, and reconnecting closes the
+     * connection that other videos may be streaming from, so only connection failures count.
+     */
+    private fun isConnectionProblem(e: Throwable): Boolean {
+        var t: Throwable? = e
+        while (t != null) {
+            if (t is SMBApiException) return t.status in DEAD_LINK
+            t = t.cause
+        }
+        return true
     }
 
     fun server(id: String) = lookup(id) ?: throw IOException("找不到這台 NAS 的設定")
@@ -146,4 +199,11 @@ class SmbManager(private val lookup: (String) -> Server?) {
     }
 
     fun forget(id: String) { conns.remove(id)?.let { try { it.connection.close(true) } catch (_: Exception) {} } }
+
+    private companion object {
+        val DEAD_LINK = setOf(
+            NtStatus.STATUS_NETWORK_NAME_DELETED, NtStatus.STATUS_USER_SESSION_DELETED, NtStatus.STATUS_NETWORK_SESSION_EXPIRED,
+            NtStatus.STATUS_CONNECTION_DISCONNECTED, NtStatus.STATUS_FILE_CLOSED, NtStatus.STATUS_IO_TIMEOUT,
+        )
+    }
 }

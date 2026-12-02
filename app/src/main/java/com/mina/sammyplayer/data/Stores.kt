@@ -5,6 +5,7 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
 import org.json.JSONArray
+import org.json.JSONObject
 import java.security.KeyStore
 import java.util.UUID
 import javax.crypto.Cipher
@@ -138,5 +139,53 @@ class SettingsStore(ctx: Context) {
         if (user.isNotBlank()) e.putString("os_user", user.trim())
         if (pass.isNotEmpty()) e.putString("os_pass", Crypto.enc(pass))
         e.putInt("os_seed_id", id).apply()
+    }
+}
+
+/**
+ * A remembered track: VLC's name for it ("日語 - [Japanese]"), the language in that name and its position
+ * among the file's tracks. Episodes of one release name their tracks the same way, so the name usually
+ * matches; the language and then the position are the fallbacks.
+ */
+data class TrackPref(val name: String?, val lang: String?, val index: Int) {
+    fun toJson(): JSONObject = JSONObject().put("n", name ?: "").put("l", lang ?: "").put("i", index)
+    companion object {
+        fun fromJson(o: JSONObject?) = o?.let { TrackPref(it.optString("n").ifEmpty { null }, it.optString("l").ifEmpty { null }, it.optInt("i", -1)) }
+    }
+}
+
+/**
+ * Subtitle choice for a folder: [OFF], an embedded track ([EMBEDDED]) or a subtitle file in the folder ([FILE]),
+ * remembered as the [file] that was picked for the [video] then playing, so the matching file of another episode can be found.
+ */
+data class SubPref(val kind: String, val track: TrackPref? = null, val file: String? = null, val video: String? = null) {
+    fun toJson(): JSONObject = JSONObject().put("k", kind).put("t", track?.toJson()).put("f", file ?: "").put("v", video ?: "")
+    companion object {
+        const val OFF = "off"; const val EMBEDDED = "emb"; const val FILE = "file"
+        fun fromJson(o: JSONObject?) = o?.let {
+            SubPref(it.optString("k"), TrackPref.fromJson(it.optJSONObject("t")), it.optString("f").ifEmpty { null }, it.optString("v").ifEmpty { null })
+        }
+    }
+}
+
+data class FolderPref(val audio: TrackPref? = null, val sub: SubPref? = null)
+
+/** Audio and subtitle choices remembered per folder, so every episode in it plays the same way. */
+class FolderPrefStore(ctx: Context) {
+    private val sp = ctx.getSharedPreferences("folder_prefs", Context.MODE_PRIVATE)
+    private fun key(serverId: String, folder: String) = "$serverId|$folder"
+
+    fun get(serverId: String, folder: String): FolderPref? {
+        val o = sp.getString(key(serverId, folder), null)?.let { runCatching { JSONObject(it) }.getOrNull() } ?: return null
+        return FolderPref(TrackPref.fromJson(o.optJSONObject("a")), SubPref.fromJson(o.optJSONObject("s")))
+    }
+
+    fun setAudio(serverId: String, folder: String, t: TrackPref) = put(serverId, folder) { it.copy(audio = t) }
+    fun setSub(serverId: String, folder: String, sub: SubPref) = put(serverId, folder) { it.copy(sub = sub) }
+
+    private fun put(serverId: String, folder: String, change: (FolderPref) -> FolderPref) {
+        val p = change(get(serverId, folder) ?: FolderPref())
+        val o = JSONObject().put("a", p.audio?.toJson()).put("s", p.sub?.toJson()).put("t", System.currentTimeMillis())
+        sp.edit().putString(key(serverId, folder), o.toString()).apply()
     }
 }

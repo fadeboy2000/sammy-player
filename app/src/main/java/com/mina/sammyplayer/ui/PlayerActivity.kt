@@ -20,9 +20,12 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.lifecycleScope
 import com.mina.sammyplayer.R
+import com.mina.sammyplayer.data.FolderPref
 import com.mina.sammyplayer.data.HistoryItem
 import com.mina.sammyplayer.data.Server
 import com.mina.sammyplayer.data.SmbEntry
+import com.mina.sammyplayer.data.SubPref
+import com.mina.sammyplayer.data.TrackPref
 import com.mina.sammyplayer.smb.Media
 import com.mina.sammyplayer.subs.OpenSubtitles
 import kotlinx.coroutines.Dispatchers
@@ -70,15 +73,62 @@ class PlayerActivity : AppCompatActivity() {
     private var subDelayMs = 0L
     private var audioDelayMs = 0L
     private val externalSubs = ArrayList<String>()   // urls added as slaves for the current file
-    // VLC names a subtitle file we add just "Track N". Remember which track came from which file:
+    // VLC names a subtitle file we add just "Track N". Remember which track came from which file (by url):
     // the file's own tracks exist once it starts playing, and ours are created after that, in order.
-    private val extSubNames = HashMap<Int, String>()
-    private val pendingSubNames = ArrayDeque<String>()
+    private val extSubs = HashMap<Int, String>()
+    private val pendingSubs = ArrayDeque<String>()
     private var ownTracksKnown = false
+
+    // Audio and subtitle choices made in one episode are remembered for its folder and used for the others.
+    private var folderPref: FolderPref? = null
+    private var wantedSubUrl: String? = null        // the folder's kind of subtitle file, for this episode
+    private var pickedAudio = false                 // chosen by hand for this file: leave it alone
+    private var pickedSub = false
+    private var tracksReady = false
+    private var choiceUntil = 0L                    // tracks that show up until then still get the choice
+    private val announced = HashSet<String>()
+    private var restoreTracks: TrackState? = null   // the same file playing again: put its tracks back
+    private var lastState: TrackState? = null       // tracks on screen while it last played (gone once it fails)
+    private var lastStateAt = 0L
+    private val tracksReadyRunnable = Runnable { tracksReady = true; applyTrackChoice() }
+    private val applyTracksRunnable = Runnable { applyTrackChoice() }
+
+    // Did the file really play? A NAS that does not answer must not count as watched or skip to the next episode.
+    private var currentUrl: String? = null
+    private var currentStart = 0L
+    private var playStartedAt = 0L
+    private var lastTimeSeen = -1L
+    private var playedMs = 0L
+    private var retriedAfterError = false
+    private var firstTryAt = 0L
+    private var gaveUp = false                      // failed twice: ▶ tries again
+    private var retryRunnable: Runnable? = null
+    @Volatile private var listingSince = 0L
+    private var waitingForNas = false
 
     private val hideRunnable = Runnable { hideControls() }
     private val hideOsdRunnable = Runnable { osd.visibility = View.GONE; miniProgress.visibility = View.GONE }
     private val applySeekRunnable = Runnable { applySeek() }
+
+    /** While the NAS keeps the player waiting (its disks spinning up), say so instead of showing a black screen. */
+    private val nasWatch = object : Runnable {
+        override fun run() {
+            val now = System.currentTimeMillis()
+            val waited = maxOf(app.stream.stalledMs(), if (listingSince > 0) now - listingSince else 0L)
+            if (waited >= 4000) {
+                waitingForNas = true
+                loading.visibility = View.VISIBLE
+                osd.text = "⏳ NAS 喚醒中，請稍候…（${waited / 1000} 秒）"
+                osd.visibility = View.VISIBLE; miniProgress.visibility = View.GONE; placeOsd()
+                h.removeCallbacks(hideOsdRunnable)
+            } else if (waitingForNas) {
+                waitingForNas = false
+                osd.visibility = View.GONE
+                if (ownTracksKnown && mp?.isPlaying == true) loading.visibility = View.GONE
+            }
+            h.postDelayed(this, 1000)
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -118,7 +168,9 @@ class PlayerActivity : AppCompatActivity() {
         createPlayer()
         loading.visibility = View.VISIBLE
         lifecycleScope.launch {
+            listingSince = System.currentTimeMillis()
             val res = withContext(Dispatchers.IO) { runCatching { app.smb.list(server, folder) } }
+            listingSince = 0
             val all = res.getOrNull()
             if (all == null) {
                 // still try to play the single file
@@ -166,20 +218,32 @@ class PlayerActivity : AppCompatActivity() {
 
     /** Re-create LibVLC (needed for subtitle size / encoding changes) and continue at the same spot. */
     private fun restartPlayer() {
-        val pos = mp?.time ?: 0L
+        val pos = mp?.time?.takeIf { it > 0 } ?: currentStart
+        val state = if (ownTracksKnown && !endHandled) trackState() else lastState
         val subs = ArrayList(externalSubs)
-        val spu = mp?.spuTrack ?: -1
-        val audio = mp?.audioTrack ?: -1
         releasePlayer(); createPlayer()
-        current?.let { playUrl(app.stream.url(server.id, it.path), pos, keepSubs = subs) }
-        h.postDelayed({
-            if (audio >= 0) mp?.setAudioTrack(audio)
-            if (spu >= 0 && subs.isEmpty()) mp?.setSpuTrack(spu)
-        }, 1500)
+        currentUrl?.let { replay(it, pos, state, subs) }
+    }
+
+    /** The audio track and subtitle on screen now, to put back when the same file is played again. */
+    private class TrackState(val audio: Int, val spu: Int, val spuUrl: String?)
+
+    private fun trackState(): TrackState? {
+        val p = mp ?: return null
+        if (!ownTracksKnown) return null
+        val spu = p.spuTrack
+        return TrackState(p.audioTrack, spu, extSubs[spu])
+    }
+
+    /** Plays the current file again from [pos], with its subtitle files and the tracks that were on. */
+    private fun replay(url: String, pos: Long, state: TrackState?, subs: List<String>) {
+        if (state != null) playUrl(url, pos, sameFile = true, keepSubs = subs, restore = state)
+        else playUrl(url, pos, sameFile = true)
     }
 
     private fun startItem(i: Int, resumeMode: Int) {
         if (i !in playlist.indices) { finish(); return }
+        retryRunnable?.let { h.removeCallbacks(it) }; retryRunnable = null
         saveProgress()
         index = i
         val e = playlist[i]
@@ -204,12 +268,26 @@ class PlayerActivity : AppCompatActivity() {
         }
     }
 
-    private fun playUrl(url: String, startMs: Long, keepSubs: List<String> = emptyList()) {
+    /**
+     * [sameFile]: the file that was playing, again (new player, retry): what was chosen for it stays.
+     * [keepSubs]: load exactly these subtitle files and put the [restore]d tracks back.
+     */
+    private fun playUrl(url: String, startMs: Long, sameFile: Boolean = false, keepSubs: List<String>? = null, restore: TrackState? = null) {
         val p = mp ?: return
         val lib = libVLC ?: return
+        retryRunnable?.let { h.removeCallbacks(it) }; retryRunnable = null
+        h.removeCallbacks(tracksReadyRunnable); h.removeCallbacks(applyTracksRunnable)
+        gaveUp = false
         loading.visibility = View.VISIBLE
         tracksChecked = false; endHandled = false; length = 0
-        externalSubs.clear(); extSubNames.clear(); pendingSubNames.clear(); ownTracksKnown = false
+        externalSubs.clear(); extSubs.clear(); pendingSubs.clear(); ownTracksKnown = false
+        tracksReady = false; choiceUntil = 0; restoreTracks = restore
+        lastTimeSeen = -1; playedMs = 0; playStartedAt = System.currentTimeMillis()
+        if (!sameFile) {
+            pickedAudio = false; pickedSub = false; announced.clear(); retriedAfterError = false; lastState = null
+            folderPref = app.folderPrefs.get(server.id, folder)
+        }
+        currentUrl = url; currentStart = startMs
         val m = VlcMedia(lib, Uri.parse(url))
         m.setHWDecoderEnabled(app.settings.hwDecode, false)
         m.addOption(":network-caching=3000")
@@ -219,15 +297,24 @@ class PlayerActivity : AppCompatActivity() {
         p.rate = rate
         p.play()
         if (subDelayMs != 0L) p.spuDelay = subDelayMs * 1000
+        if (keepSubs != null) { keepSubs.forEach { addSub(it, it == restore?.spuUrl) }; return }
         // auto-load external subtitles that share the video's name (movie.mkv -> movie.zh.srt, movie.ass ...)
-        if (keepSubs.isNotEmpty()) keepSubs.forEachIndexed { i, s -> addSub(s, i == keepSubs.lastIndex) }
-        else {
-            val base = Media.baseName(current?.name ?: "").lowercase()
-            val matches = folderSubs.filter { Media.baseName(it.name).lowercase().let { b -> b == base || b.startsWith("$base.") || b.startsWith("${base}_") || b.startsWith("$base ") } }
-                .sortedByDescending { subScore(it.name) }
-            val pick = if (matches.isEmpty() && playlist.size == 1 && folderSubs.size == 1) folderSubs else matches
-            pick.forEachIndexed { i, s -> addSub(app.stream.url(server.id, s.path), i == 0) }
-        }
+        val name = current?.name ?: ""
+        val base = Media.baseName(name).lowercase()
+        val matches = folderSubs.filter { Media.baseName(it.name).lowercase().let { b -> b == base || b.startsWith("$base.") || b.startsWith("${base}_") || b.startsWith("$base ") } }
+            .sortedByDescending { subScore(it.name) }
+        val auto = if (matches.isEmpty() && playlist.size == 1 && folderSubs.size == 1) folderSubs else matches
+        // The folder's remembered subtitle file, as named for this episode, goes first and is shown. With another
+        // remembered choice (a track of the video, or none) the files are only loaded: the choice is made once
+        // the tracks are known. Without one, the best-named file is shown.
+        val sub = folderPref?.sub
+        val wanted = if (sub?.kind == SubPref.FILE && sub.file != null && sub.video != null)
+            Media.matchingSub(sub.file, sub.video, name, folderSubs.map { it.name })?.let { n -> folderSubs.firstOrNull { it.name == n } }
+        else null
+        wantedSubUrl = wanted?.let { app.stream.url(server.id, it.path) }
+        val show = wanted != null || sub == null || sub.kind == SubPref.FILE
+        (listOfNotNull(wanted) + auto.filter { it.path != wanted?.path })
+            .forEachIndexed { i, s -> addSub(app.stream.url(server.id, s.path), show && i == 0) }
     }
 
     private fun subScore(n: String): Int {
@@ -243,52 +330,190 @@ class PlayerActivity : AppCompatActivity() {
     private fun addSub(url: String, select: Boolean) {
         mp?.addSlave(IMedia.Slave.Type.Subtitle, Uri.parse(url), select)
         externalSubs += url
-        pendingSubNames += Uri.decode(url.substringAfterLast('/')).replace(Regex("^\\d{13}_"), "")
+        pendingSubs += url
     }
+
+    /** A folder file's url, or a downloaded "1733123456789_Movie.zh.srt" -> the file's name. */
+    private fun subFileName(url: String) = Uri.decode(url.substringAfterLast('/')).replace(Regex("^\\d{13}_"), "")
+
+    private fun subTrackOf(url: String) = extSubs.entries.firstOrNull { it.value == url }?.key
 
     private fun onPlayerEvent(ev: MediaPlayer.Event) {
         val p = mp ?: return
         when (ev.type) {
             MediaPlayer.Event.Playing -> {
                 ownTracksKnown = true
+                endHandled = false   // e.g. play pressed again after it gave up
                 loading.visibility = View.GONE
                 btnPlay.setImageResource(R.drawable.ic_pause)
-                if (!tracksChecked) { tracksChecked = true; h.postDelayed({ pickDefaultSubtitle() }, 1200) }
+                if (!tracksChecked) {
+                    tracksChecked = true
+                    choiceUntil = System.currentTimeMillis() + 30_000
+                    h.postDelayed(tracksReadyRunnable, 1200)
+                }
                 scheduleHide()
             }
             MediaPlayer.Event.Paused -> { btnPlay.setImageResource(R.drawable.ic_play); saveProgress() }
             MediaPlayer.Event.Buffering -> loading.visibility = if (ev.buffering < 100f) View.VISIBLE else View.GONE
             MediaPlayer.Event.LengthChanged -> { length = ev.lengthChanged; timeTotal.text = fmtTime(length) }
             MediaPlayer.Event.TimeChanged -> {
+                val t = ev.timeChanged
+                if (lastTimeSeen >= 0 && t - lastTimeSeen in 1L..4999L) playedMs += t - lastTimeSeen
+                lastTimeSeen = t
+                if (playedMs > 30_000) retriedAfterError = false   // playing fine again: a later failure gets its retry
                 if (length <= 0) { length = p.length; timeTotal.text = fmtTime(length) }
                 if (pendingSeek == null && !userDragging) updateTime(ev.timeChanged)
                 val now = System.currentTimeMillis()
                 if (now - lastSave > 5000) { lastSave = now; saveProgress() }
+                if (tracksReady && now - lastStateAt > 1000) { lastStateAt = now; lastState = trackState() }
             }
-            MediaPlayer.Event.ESAdded ->
-                if (ev.esChangedType == IMedia.Track.Type.Text && ownTracksKnown && pendingSubNames.isNotEmpty())
-                    extSubNames[ev.esChangedID] = pendingSubNames.removeFirst()
+            MediaPlayer.Event.ESAdded -> {
+                if (ev.esChangedType == IMedia.Track.Type.Text && ownTracksKnown && pendingSubs.isNotEmpty())
+                    extSubs[ev.esChangedID] = pendingSubs.removeFirst()
+                // a subtitle file or track that shows up late still gets the folder's choice
+                if (tracksReady && System.currentTimeMillis() < choiceUntil) {
+                    h.removeCallbacks(applyTracksRunnable); h.postDelayed(applyTracksRunnable, 400)
+                }
+            }
             MediaPlayer.Event.EndReached -> onEnd()
-            MediaPlayer.Event.EncounteredError -> {
-                loading.visibility = View.GONE
-                flashOsd("😵 無法播放這個檔案", 4000)
-                showControls()
-            }
+            MediaPlayer.Event.EncounteredError -> if (!endHandled) { endHandled = true; handleFailure() }
         }
     }
 
+    // ---------------------------------------------------------------- tracks remembered per folder
+
+    private fun audioTracks() = (mp?.audioTracks ?: emptyArray()).filter { it.id != -1 }
+    private fun embeddedSubs() = (mp?.spuTracks ?: emptyArray()).filter { it.id != -1 && it.id !in extSubs }
+
+    /** VLC's "日語 - [Japanese]" -> "Japanese". */
+    private fun langOf(name: String?) = name?.let { Regex("\\[([^\\]]+)]\\s*$").find(it)?.groupValues?.get(1) }
+
+    /**
+     * The track that best fits one remembered from another episode: the same name, else the same language,
+     * else (when no track says its language) the same position.
+     */
+    private fun matchTrack(tracks: List<MediaPlayer.TrackDescription>, want: TrackPref): MediaPlayer.TrackDescription? {
+        if (tracks.isEmpty()) return null
+        val atIndex = tracks.getOrNull(want.index)
+        fun best(c: List<MediaPlayer.TrackDescription>) = if (atIndex != null && c.any { it === atIndex }) atIndex else c.firstOrNull()
+        if (want.name != null) best(tracks.filter { it.name == want.name })?.let { return it }
+        if (want.lang != null) {
+            best(tracks.filter { langOf(it.name) == want.lang })?.let { return it }
+            if (tracks.any { langOf(it.name) != null }) return null
+        }
+        return atIndex
+    }
+
+    private fun chineseTrack() = embeddedSubs().firstOrNull { Regex("(?i)chi|zho|chinese|中|繁|簡|简|cht|chs|big5|\\bzh").containsMatchIn(it.name ?: "") }?.id
+
+    /** Without a remembered choice: the best-named subtitle file is on already, else a Chinese track if none is. */
     private fun pickDefaultSubtitle() {
         val p = mp ?: return
         if (p.spuTrack != -1 || externalSubs.isNotEmpty()) return
-        val tracks = p.spuTracks ?: return
-        val zh = tracks.firstOrNull { it.id != -1 && Regex("(?i)chi|zho|chinese|中|繁|簡|简|cht|chs|big5|\\bzh").containsMatchIn(it.name ?: "") }
-        if (zh != null) p.setSpuTrack(zh.id)
+        chineseTrack()?.let { p.setSpuTrack(it) }
+    }
+
+    /** The subtitle a file gets when the folder's choice does not exist in it; null: leave it as it is. */
+    private fun defaultSubtitle(): Int? {
+        val p = mp ?: return null
+        externalSubs.firstOrNull()?.let { return subTrackOf(it) }   // null while it is still loading
+        return if (p.spuTrack == -1) chineseTrack() else null
+    }
+
+    /** Puts back the tracks of a file played again, or makes the folder's remembered choice, or the default one. */
+    private fun applyTrackChoice() {
+        val p = mp ?: return
+        restoreTracks?.let { r ->
+            if (r.audio >= 0 && r.audio != p.audioTrack && audioTracks().any { it.id == r.audio }) p.setAudioTrack(r.audio)
+            val spu = if (r.spuUrl != null) subTrackOf(r.spuUrl) else r.spu
+            if (spu != null && spu != p.spuTrack) p.setSpuTrack(spu)
+            return
+        }
+        val pref = folderPref
+        val applied = ArrayList<String>()
+        if (!pickedAudio) pref?.audio?.let { a ->
+            matchTrack(audioTracks(), a)?.let { t ->
+                if (t.id != p.audioTrack) p.setAudioTrack(t.id)
+                applied += "🎵 " + trackLabel(t.name, t.id, "音軌")
+            }
+        }
+        val s = pref?.sub
+        if (!pickedSub && s == null) pickDefaultSubtitle()
+        if (!pickedSub && s != null) {
+            var label: String? = null
+            val spu: Int? = when (s.kind) {
+                SubPref.OFF -> { label = "不顯示字幕"; -1 }
+                SubPref.FILE -> wantedSubUrl.let { u ->
+                    if (u == null) defaultSubtitle() else subTrackOf(u)?.also { label = "📄 " + subFileName(u) }
+                }
+                SubPref.EMBEDDED -> s.track?.let { matchTrack(embeddedSubs(), it) }
+                    ?.let { t -> label = "💬 " + trackLabel(t.name, t.id, "字幕"); t.id } ?: defaultSubtitle()
+                else -> null
+            }
+            if (spu != null && spu != p.spuTrack) p.setSpuTrack(spu)
+            label?.let { applied += it }
+        }
+        if (applied.any { it !in announced }) {
+            announced += applied
+            flashOsd("📁 照這個資料夾的設定：" + applied.joinToString("　"), 3000)
+        }
+    }
+
+    private fun rememberAudio(t: MediaPlayer.TrackDescription, index: Int) {
+        pickedAudio = true
+        app.folderPrefs.setAudio(server.id, folder, TrackPref(t.name, langOf(t.name), index))
+        flashOsd("✔ 已記住，這個資料夾都用 🎵 " + trackLabel(t.name, t.id, "音軌"), 3500)
+    }
+
+    private fun rememberSub(pref: SubPref, msg: String) {
+        pickedSub = true
+        app.folderPrefs.setSub(server.id, folder, pref)
+        flashOsd(msg, 3500)
+    }
+
+    /** A subtitle file was picked: the folder remembers it when it is one of the folder's files (not a download). */
+    private fun rememberSubFile(url: String) {
+        pickedSub = true
+        val e = current ?: return
+        val f = folderSubs.firstOrNull { app.stream.url(server.id, it.path) == url }
+        if (f == null) { flashOsd("✔ 已換成 📄 ${subFileName(url)}"); return }
+        rememberSub(SubPref(SubPref.FILE, file = f.name, video = e.name), "✔ 已記住，這個資料夾都用 📄 外掛字幕（${f.name}）")
+    }
+
+    // ---------------------------------------------------------------- end / failure
+
+    /** The file did not play (NAS asleep or gone, network down): try once more from the same spot, then say so. */
+    private fun handleFailure() {
+        loading.visibility = View.GONE
+        val url = currentUrl ?: return
+        if (!retriedAfterError && !isFinishing) {
+            retriedAfterError = true
+            firstTryAt = playStartedAt
+            val at = if (lastTimeSeen > 0) lastTimeSeen else currentStart
+            val state = lastState; val subs = ArrayList(externalSubs)
+            flashOsd("😵 讀取失敗，重新連線再試一次…", 4000)
+            val r = Runnable { retryRunnable = null; if (currentUrl == url) replay(url, at, state, subs) }
+            retryRunnable = r
+            h.postDelayed(r, 2000)
+        } else {
+            val failedAt = current?.let { app.stream.lastFailure(server.id, it.path) } ?: 0L
+            val nas = failedAt > 0 && failedAt >= firstTryAt   // the NAS did not deliver it, in either try
+            flashOsd(if (nas) "😵 NAS 沒有回應，這個檔案現在播不了" else "😵 無法播放這個檔案（可能損壞或格式不支援）", 6000)
+            gaveUp = true
+            btnPlay.setImageResource(R.drawable.ic_play)
+            showControls()
+        }
     }
 
     private fun onEnd() {
         if (endHandled) return
         endHandled = true
-        current?.let { app.history.put(HistoryItem(server.id, it.path, if (length > 0) length else 1, if (length > 0) length else 1, System.currentTimeMillis())) }
+        val e = current ?: return
+        // Not the end of the video when the NAS stopped delivering it, or when it never really played.
+        val nearEnd = length > 0 && lastTimeSeen >= length - 30_000
+        val nasFailed = app.stream.lastFailure(server.id, e.path) >= playStartedAt
+        if (!nearEnd && (nasFailed || playedMs < 2000)) { handleFailure(); return }
+        app.history.put(HistoryItem(server.id, e.path, if (length > 0) length else 1, if (length > 0) length else 1, System.currentTimeMillis()))
         if (app.settings.autoNext && index < playlist.size - 1) {
             flashOsd("⏭ 下一集：${playlist[index + 1].name}", 2500)
             h.postDelayed({ startItem(index + 1, RESUME_YES) }, 600)
@@ -350,6 +575,7 @@ class PlayerActivity : AppCompatActivity() {
             mp?.let { updateTime(it.time) }
             (focus ?: btnPlay).requestFocus()
             liftSubtitles(true)
+            placeOsd()
         } else focus?.requestFocus()
         scheduleHide()
     }
@@ -361,6 +587,7 @@ class PlayerActivity : AppCompatActivity() {
         for (v in listOf(controls, topBar)) v.animate().alpha(0f).setDuration(150).withEndAction { if (!controlsVisible) v.visibility = View.GONE }.start()
         findViewById<View>(R.id.root).requestFocus()
         liftSubtitles(false)
+        placeOsd()
     }
 
     /** Subtitles sit at the bottom of the picture, behind the control bar; move them above it while it is shown. */
@@ -386,6 +613,10 @@ class PlayerActivity : AppCompatActivity() {
 
     private fun togglePlay() {
         val p = mp ?: return
+        if (gaveUp) {   // it failed twice: play means "try again now" (e.g. the NAS is awake by now)
+            currentUrl?.let { u -> retriedAfterError = false; flashOsd("🔄 再試一次…"); playUrl(u, if (lastTimeSeen > 0) lastTimeSeen else currentStart, sameFile = true) }
+            return
+        }
         if (p.isPlaying) { p.pause(); flashOsd("⏸ 暫停", 800) } else { p.play(); flashOsd("▶ 播放", 800) }
         scheduleHide()
     }
@@ -408,7 +639,7 @@ class PlayerActivity : AppCompatActivity() {
         pendingSeek = target
         val sign = if (delta >= 0) "⏩ +" else "⏪ -"
         osd.text = "$sign${Math.abs(delta) / 1000}s   ${fmtTime(target)} / ${fmtTime(len)}"
-        osd.visibility = View.VISIBLE
+        osd.visibility = View.VISIBLE; placeOsd()
         if (len > 0) {
             val prog = (target * 1000 / len).toInt()
             miniProgress.progress = prog
@@ -427,8 +658,16 @@ class PlayerActivity : AppCompatActivity() {
         h.postDelayed(hideOsdRunnable, 1200)
     }
 
+    /** Messages sit at the top of the picture; with the control bar shown, just below its title row. */
+    private fun placeOsd() {
+        // the bar has no size until it has been laid out once
+        if (controlsVisible && topBar.height == 0) { topBar.post { placeOsd() }; return }
+        val y = if (controlsVisible) (topBar.height - topBar.paddingBottom).toFloat() else 0f
+        if (osd.translationY != y) osd.animate().translationY(y).setDuration(150).start()
+    }
+
     private fun flashOsd(msg: String, ms: Long = 1800) {
-        osd.text = msg; osd.visibility = View.VISIBLE
+        osd.text = msg; osd.visibility = View.VISIBLE; placeOsd()
         miniProgress.visibility = View.GONE
         h.removeCallbacks(hideOsdRunnable); h.postDelayed(hideOsdRunnable, ms)
     }
@@ -501,14 +740,21 @@ class PlayerActivity : AppCompatActivity() {
         val cur = p.spuTrack
         val labels = ArrayList<String>()
         val actions = ArrayList<() -> Unit>()
-        labels += "🚫 關閉字幕"; actions += { p.setSpuTrack(-1) }
+        labels += "🚫 關閉字幕"; actions += { p.setSpuTrack(-1); rememberSub(SubPref(SubPref.OFF), "✔ 已記住，這個資料夾都不顯示字幕") }
         var checked = if (cur == -1) 0 else -1
+        val embedded = tracks.filter { it.id !in extSubs }
         tracks.forEach { t ->
             if (t.id == cur) checked = labels.size
             val vlcName: String? = t.name
-            val file = extSubNames[t.id]?.takeIf { vlcName == null || Regex("^Track \\d+$").matches(vlcName) }
-            labels += if (file != null) "📄 外掛字幕：$file" else "💬 " + trackLabel(t.name, t.id, "字幕")
-            actions += { p.setSpuTrack(t.id) }
+            val url = extSubs[t.id]
+            val file = url?.let { subFileName(it) }?.takeIf { vlcName == null || Regex("^Track \\d+$").matches(vlcName) }
+            val label = trackLabel(t.name, t.id, "字幕")
+            labels += if (file != null) "📄 外掛字幕：$file" else "💬 $label"
+            actions += {
+                p.setSpuTrack(t.id)
+                if (url != null) rememberSubFile(url)
+                else rememberSub(SubPref(SubPref.EMBEDDED, TrackPref(t.name, langOf(t.name), embedded.indexOf(t))), "✔ 已記住，這個資料夾都用 💬 $label")
+            }
         }
         labels += "📂 載入資料夾中的字幕檔…"; actions += { folderSubMenu() }
         labels += "🔍 線上搜尋字幕…"; actions += { onlineSubSearch() }
@@ -523,8 +769,10 @@ class PlayerActivity : AppCompatActivity() {
         val base = Media.baseName(current?.name ?: "").lowercase()
         val sorted = folderSubs.sortedByDescending { if (it.name.lowercase().startsWith(base)) 1 else 0 }
         pickList("選擇字幕檔", sorted.map { it.name }) { i ->
-            addSub(app.stream.url(server.id, sorted[i].path), true)
-            flashOsd("已載入字幕：${sorted[i].name}")
+            val url = app.stream.url(server.id, sorted[i].path)
+            val loaded = subTrackOf(url)
+            if (loaded != null) mp?.setSpuTrack(loaded) else addSub(url, true)
+            rememberSubFile(url)
         }
     }
 
@@ -567,7 +815,7 @@ class PlayerActivity : AppCompatActivity() {
                                 File(dir, "${System.currentTimeMillis()}_$safe").apply { writeBytes(bytes) }
                             }
                         }
-                        dl.onSuccess { f -> addSub(Uri.fromFile(f).toString(), true); flashOsd("✔ 已載入線上字幕") }
+                        dl.onSuccess { f -> addSub(Uri.fromFile(f).toString(), true); pickedSub = true; flashOsd("✔ 已載入線上字幕") }
                         dl.onFailure { flashOsd("😵 下載失敗：${it.message}", 4000) }
                     }
                 }
@@ -605,9 +853,9 @@ class PlayerActivity : AppCompatActivity() {
         val tracks = (p.audioTracks ?: emptyArray()).filter { it.id != -1 }
         val labels = ArrayList<String>(); val actions = ArrayList<() -> Unit>()
         var checked = -1
-        tracks.forEach { t ->
+        tracks.forEachIndexed { i, t ->
             if (t.id == p.audioTrack) checked = labels.size
-            labels += "🎵 " + trackLabel(t.name, t.id, "音軌"); actions += { p.setAudioTrack(t.id) }
+            labels += "🎵 " + trackLabel(t.name, t.id, "音軌"); actions += { p.setAudioTrack(t.id); rememberAudio(t, i) }
         }
         if (tracks.isEmpty()) { labels += "（沒有可選的音軌）"; actions += {} }
         labels += "⏱ 聲音時間調整（目前 ${"%+.1f".format(audioDelayMs / 1000.0)} 秒）"
@@ -656,6 +904,11 @@ class PlayerActivity : AppCompatActivity() {
 
     // ---------------------------------------------------------------- lifecycle
 
+    override fun onStart() {
+        super.onStart()
+        h.removeCallbacks(nasWatch); h.post(nasWatch)
+    }
+
     override fun onPause() {
         super.onPause()
         saveProgress()
@@ -663,6 +916,7 @@ class PlayerActivity : AppCompatActivity() {
 
     override fun onStop() {
         super.onStop()
+        h.removeCallbacks(nasWatch)
         mp?.let { if (it.isPlaying) it.pause() }
     }
 

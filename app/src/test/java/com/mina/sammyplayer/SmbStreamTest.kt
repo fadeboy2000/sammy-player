@@ -24,6 +24,19 @@ class SmbStreamTest {
         assertEquals("Some Movie 2019", OpenSubtitles.cleanQuery("Some.Movie.2019.1080p.BluRay.x264.mkv"))
     }
 
+    @Test fun missingFileFailsCleanly() {
+        assumeTrue(System.getenv("SAMMY_SMB_TEST") != null)
+        val smb = SmbManager { if (it == srv.id) srv else null }
+        val stream = StreamServer(smb); stream.start()
+        val t0 = System.currentTimeMillis()
+        val path = "影片/動畫/沒有這集.mkv"
+        val c = URL(stream.url(srv.id, path)).openConnection() as HttpURLConnection
+        assertEquals(503, c.responseCode)
+        assertTrue(stream.lastFailure(srv.id, path) >= t0)
+        assertEquals(0L, stream.lastFailure(srv.id, "影片/動畫/第 1 集.mkv"))
+        assertEquals(0L, stream.stalledMs())
+    }
+
     @Test fun smbAndStream() {
         assumeTrue(System.getenv("SAMMY_SMB_TEST") != null)
         val smb = SmbManager { if (it == srv.id) srv else null }
