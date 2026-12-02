@@ -57,7 +57,7 @@ class MainActivity : AppCompatActivity() {
         firstResume = false
     }
 
-    private val cardColors = intArrayOf(0xFFFF3D8B.toInt(), 0xFF00D9FF.toInt(), 0xFFB6FF3B.toInt(), 0xFFFFD400.toInt(), 0xFFFF8A00.toInt(), 0xFFB18CFF.toInt())
+    private val cardColors = intArrayOf(0xFFE0472F.toInt(), 0xFF3F6FA8.toInt(), 0xFF8DB255.toInt(), 0xFFF2A93B.toInt(), 0xFFE7A1B0.toInt(), 0xFF9079B6.toInt())
 
     private fun play(h: HistoryItem, fromStart: Boolean) {
         startActivity(Intent(this, PlayerActivity::class.java).apply {
@@ -85,7 +85,7 @@ class MainActivity : AppCompatActivity() {
         override fun onBindViewHolder(h: VH, i: Int) {
             val it = items[i]
             val color = cardColors[Math.floorMod(it.folder.hashCode(), cardColors.size)]
-            h.thumb.background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = 28f; setColor(color) }
+            h.thumb.background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = 14f; setColor(color) }
             h.title.text = it.name.substringBeforeLast('.')
             val server = app.servers.get(it.serverId)
             val folderName = it.folder.substringAfterLast('/')
@@ -97,7 +97,7 @@ class MainActivity : AppCompatActivity() {
                 h.progress.progress = if (it.duration > 0) (it.position * 1000 / it.duration).toInt() else 0
                 h.icon.setImageResource(R.drawable.ic_play)
             }
-            h.icon.imageTintList = android.content.res.ColorStateList.valueOf(Color.parseColor("#16131F"))
+            h.icon.imageTintList = android.content.res.ColorStateList.valueOf(Color.parseColor("#1B1B22"))
             h.itemView.setOnClickListener { _ -> play(it, it.finished) }
             h.itemView.setOnLongClickListener { _ ->
                 pickList(it.name, listOf("▶ 繼續播放", "⏮ 從頭播放", "📁 開啟所在資料夾", "🗑 刪除這筆紀錄", "🧹 清除全部紀錄")) { c ->
@@ -131,7 +131,7 @@ class MainActivity : AppCompatActivity() {
         override fun onBindViewHolder(h: VH, i: Int) {
             if (i == items.size) {
                 h.icon.setImageResource(R.drawable.ic_add)
-                h.icon.imageTintList = android.content.res.ColorStateList.valueOf(Color.parseColor("#FFD400"))
+                h.icon.imageTintList = android.content.res.ColorStateList.valueOf(Color.parseColor("#E0472F"))
                 h.title.text = "新增 NAS"; h.sub.text = "SMB 共用資料夾"
                 h.itemView.setOnClickListener { startActivity(Intent(this@MainActivity, ServerEditActivity::class.java)) }
                 h.itemView.setOnLongClickListener(null)
@@ -139,7 +139,7 @@ class MainActivity : AppCompatActivity() {
             }
             val s = items[i]
             h.icon.setImageResource(R.drawable.ic_nas)
-            h.icon.imageTintList = android.content.res.ColorStateList.valueOf(Color.parseColor("#00D9FF"))
+            h.icon.imageTintList = android.content.res.ColorStateList.valueOf(Color.parseColor("#5DB7C8"))
             h.title.text = s.displayName
             h.sub.text = (s.host + if (s.share.isNotBlank()) "/" + s.share else "")
             h.itemView.setOnClickListener {

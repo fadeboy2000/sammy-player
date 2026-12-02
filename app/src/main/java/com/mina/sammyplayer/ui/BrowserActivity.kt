@@ -154,13 +154,13 @@ class BrowserActivity : AppCompatActivity() {
             h.title.text = e.name
             if (e.isDir) {
                 h.icon.setImageResource(if (e.isShare) R.drawable.ic_nas else R.drawable.ic_folder)
-                h.icon.imageTintList = ColorStateList.valueOf(Color.parseColor(if (e.isShare) "#00D9FF" else "#FFD400"))
+                h.icon.imageTintList = ColorStateList.valueOf(Color.parseColor(if (e.isShare) "#5DB7C8" else "#EBB54A"))
                 h.meta.text = ""
                 h.progress.visibility = View.GONE
                 h.itemView.setOnClickListener { focusMemory[path] = e.name; load(e.path) }
             } else {
                 h.icon.setImageResource(R.drawable.ic_movie)
-                h.icon.imageTintList = ColorStateList.valueOf(Color.parseColor("#FF3D8B"))
+                h.icon.imageTintList = ColorStateList.valueOf(Color.parseColor("#E0472F"))
                 val hist = app.history.get(server.id, e.path)
                 when {
                     hist == null -> { h.meta.text = fmtSize(e.size); h.progress.visibility = View.GONE }

@@ -16,7 +16,7 @@ data class SubResult(val fileId: Long, val language: String, val release: String
 /** OpenSubtitles.com REST API (needs a free API key from opensubtitles.com/consumers). */
 class OpenSubtitles(private val apiKey: String, private val user: String, private val pass: String) {
     private val base = "https://api.opensubtitles.com/api/v1"
-    private val ua = "SammyPlayer v1.0.0"
+    private val ua = "SammyPlayer v1.1.0"
     private var token: String? = null
 
     private fun conn(url: String, method: String = "GET"): HttpURLConnection =
