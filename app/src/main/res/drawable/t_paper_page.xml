@@ -1,0 +1,2 @@
+<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android"><item><shape><solid android:color="#FFF3EAD8"/></shape></item><item><bitmap android:src="@drawable/tile_paper" android:tileMode="repeat"/></item></layer-list>

@@ -124,6 +124,8 @@ class SettingsStore(ctx: Context) {
     var autoNext: Boolean get() = sp.getBoolean("auto_next", true); set(v) = sp.edit().putBoolean("auto_next", v).apply()
     var hwDecode: Boolean get() = sp.getBoolean("hw", true); set(v) = sp.edit().putBoolean("hw", v).apply()
     var autoResume: Boolean get() = sp.getBoolean("auto_resume", false); set(v) = sp.edit().putBoolean("auto_resume", v).apply()
+    /** The look of the app: one of the keys in ui/Themes.kt (icon, colours and layouts change together). */
+    var uiTheme: String get() = sp.getString("ui_theme", "brass")!!; set(v) = sp.edit().putString("ui_theme", v).apply()
 
     /** The place and size last given to a cover box, for the next folder that gets one. */
     var coverGeom: CoverPref

@@ -1,21 +1,25 @@
 <?xml version="1.0" encoding="utf-8"?>
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="match_parent" android:layout_height="match_parent" android:background="@color/bg">
+    android:id="@+id/scroll" android:layout_width="match_parent" android:layout_height="match_parent" android:background="?attr/sPage">
   <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical"
-      android:paddingStart="56dp" android:paddingEnd="56dp" android:paddingTop="28dp" android:paddingBottom="40dp">
-    <TextView style="@style/SectionTitle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="設定" android:textSize="28sp"/>
+      android:paddingStart="52dp" android:paddingEnd="52dp" android:paddingTop="22dp" android:paddingBottom="40dp"
+      android:clipChildren="false" android:clipToPadding="false">
+    <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:gravity="center_vertical">
+      <ImageView android:id="@+id/appIcon" android:layout_width="46dp" android:layout_height="46dp" android:src="@drawable/icon_brass"/>
+      <TextView style="?attr/sTitleStyle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="14dp" android:text="設定"/>
+    </LinearLayout>
 
-    <TextView style="@style/SectionTitle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="18dp" android:text="App 圖示" android:textColor="@color/cyan" android:textSize="20sp"/>
-    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:textColor="@color/text2" android:textSize="14sp"
-        android:text="選一個，回到電視主畫面就會看到新的圖示和橫幅（少數電視要重新開機才會換）。"/>
-    <LinearLayout android:id="@+id/iconChoices" android:layout_width="wrap_content" android:layout_height="wrap_content" android:orientation="horizontal"
-        android:layout_marginTop="4dp" android:padding="8dp" android:clipChildren="false" android:clipToPadding="false"/>
+    <TextView style="?attr/sSectionStyle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="16dp" android:text="App 風格"/>
+    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:textColor="?attr/sText2" android:textSize="14sp"
+        android:text="圖示、配色和版面會一起換。回到電視主畫面就會看到新的圖示和橫幅（少數電視要重新開機才會換）。"/>
+    <LinearLayout android:id="@+id/themeChoices" android:layout_width="wrap_content" android:layout_height="wrap_content" android:orientation="horizontal"
+        android:layout_marginTop="6dp" android:paddingTop="8dp" android:paddingBottom="8dp" android:clipChildren="false" android:clipToPadding="false"/>
 
-    <TextView style="@style/SectionTitle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="18dp" android:text="播放" android:textColor="@color/cyan" android:textSize="20sp"/>
+    <TextView style="?attr/sSectionStyle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="14dp" android:text="播放"/>
     <LinearLayout android:id="@+id/toggles" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:layout_marginTop="6dp"/>
 
-    <TextView style="@style/SectionTitle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="22dp" android:text="線上字幕（OpenSubtitles.com）" android:textColor="@color/cyan" android:textSize="20sp"/>
-    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:textColor="@color/text2" android:textSize="14sp"
+    <TextView style="?attr/sSectionStyle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="20dp" android:text="線上字幕（OpenSubtitles.com）"/>
+    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:textColor="?attr/sText2" android:textSize="14sp"
         android:text="到 opensubtitles.com 註冊並在「API Consumers」建立一組免費 API 金鑰後填在這裡。帳號密碼可留空，但填了每天可下載較多次。"/>
     <EditText android:id="@+id/osKey" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:hint="API 金鑰"/>
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp">
@@ -24,11 +28,11 @@
     </LinearLayout>
     <EditText android:id="@+id/osLangs" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:hint="字幕語言，例如 zh-tw,zh-cn,en"/>
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="16dp" android:gravity="center_vertical">
-      <TextView android:id="@+id/btnSave" style="@style/Pill" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="✔ 儲存"/>
-      <TextView android:id="@+id/btnTestOs" style="@style/Pill" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="16dp" android:text="🔍 測試字幕帳號"/>
-      <TextView android:id="@+id/osStatus" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:layout_marginStart="16dp" android:textColor="@color/text2" android:textSize="15sp"/>
+      <TextView android:id="@+id/btnSave" style="?attr/sPillStyle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="✔ 儲存"/>
+      <TextView android:id="@+id/btnTestOs" style="?attr/sPillStyle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="16dp" android:text="🔍 測試字幕帳號"/>
+      <TextView android:id="@+id/osStatus" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:layout_marginStart="16dp" android:textColor="?attr/sText2" android:textSize="15sp"/>
     </LinearLayout>
 
-    <TextView android:id="@+id/about" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="28dp" android:textColor="@color/text2" android:textSize="13sp"/>
+    <TextView android:id="@+id/about" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="28dp" android:textColor="?attr/sText2" android:fontFamily="?attr/sMetaFont" android:textSize="13sp"/>
   </LinearLayout>
 </ScrollView>

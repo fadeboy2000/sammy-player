@@ -19,7 +19,6 @@ import android.widget.SeekBar
 import android.widget.TextView
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AlertDialog
-import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -45,7 +44,7 @@ import java.io.File
 import kotlin.math.roundToInt
 import org.videolan.libvlc.Media as VlcMedia
 
-class PlayerActivity : AppCompatActivity() {
+class PlayerActivity : ThemedActivity() {
     private var libVLC: LibVLC? = null
     private var mp: MediaPlayer? = null
 
@@ -151,6 +150,7 @@ class PlayerActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.BLACK))  // the style's page would show around the picture
         setContentView(R.layout.activity_player)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         WindowCompat.setDecorFitsSystemWindows(window, false)

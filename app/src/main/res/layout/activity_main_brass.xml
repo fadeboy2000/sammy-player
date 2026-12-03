@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 黃銅劇院: centred marquee title, a spotlight card for the latest show, then rows. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent" android:layout_height="match_parent" android:background="?attr/sPage">
+<ScrollView android:id="@+id/scroll" android:layout_width="match_parent" android:layout_height="match_parent" android:fillViewport="true">
+  <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical"
+      android:paddingStart="52dp" android:paddingEnd="52dp" android:paddingTop="18dp" android:paddingBottom="20dp"
+      android:clipChildren="false" android:clipToPadding="false">
+
+    <FrameLayout android:layout_width="match_parent" android:layout_height="wrap_content">
+      <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="center"
+          android:gravity="center_vertical" android:orientation="horizontal">
+        <ImageView android:id="@+id/appIcon" android:layout_width="50dp" android:layout_height="50dp" android:src="@drawable/icon_brass"/>
+        <TextView android:id="@+id/appTitle" style="?attr/sTitleStyle" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_marginStart="14dp" android:text="@string/app_name"/>
+      </LinearLayout>
+      <ImageView android:id="@+id/btnSettings" style="@style/CtlBtn" android:layout_width="48dp" android:layout_height="48dp" android:padding="10dp"
+          android:layout_gravity="end|center_vertical" android:src="@drawable/ic_tune" android:contentDescription="設定"/>
+    </FrameLayout>
+    <View android:layout_width="match_parent" android:layout_height="3dp" android:layout_marginTop="10dp" android:background="?attr/sDivider"/>
+
+    <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:gravity="center_vertical">
+      <ImageView android:layout_width="26dp" android:layout_height="26dp" android:src="@drawable/ic_history" app:tint="?attr/sAccent2"/>
+      <TextView style="?attr/sSectionStyle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="8dp" android:text="繼續觀看"/>
+      <TextView android:id="@+id/historyHint" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="16dp"
+          android:text="長按可刪除或從頭播放" android:textColor="?attr/sText2" android:textSize="14sp"/>
+    </LinearLayout>
+    <androidx.recyclerview.widget.RecyclerView android:id="@+id/historyList" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginTop="2dp" android:clipChildren="false" android:clipToPadding="false" android:paddingTop="10dp" android:paddingBottom="10dp" android:paddingStart="6dp" android:paddingEnd="20dp"/>
+    <TextView android:id="@+id/historyEmpty" android:layout_width="match_parent" android:layout_height="140dp" android:gravity="center" android:layout_marginTop="8dp"
+        android:background="?attr/sPanelBg" android:text="幕還沒拉開～到下面的 NAS 挑一部片吧！" android:textColor="?attr/sText2" android:textSize="18sp" android:visibility="gone"/>
+
+    <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:gravity="center_vertical">
+      <ImageView android:layout_width="24dp" android:layout_height="24dp" android:src="@drawable/ic_nas" app:tint="?attr/sAccent2"/>
+      <TextView style="?attr/sSectionStyle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="8dp" android:text="我的 NAS"/>
+    </LinearLayout>
+    <androidx.recyclerview.widget.RecyclerView android:id="@+id/serverList" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:clipChildren="false" android:clipToPadding="false" android:paddingTop="8dp" android:paddingBottom="8dp" android:paddingStart="6dp" android:paddingEnd="20dp"/>
+  </LinearLayout>
+</ScrollView>
+</FrameLayout>

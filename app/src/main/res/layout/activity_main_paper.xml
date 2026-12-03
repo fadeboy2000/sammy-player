@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 剪紙戲台: a programme booklet - the history as a list, the NAS in the side column. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:background="?attr/sPage"
+    android:paddingStart="52dp" android:paddingEnd="52dp" android:paddingTop="22dp" android:paddingBottom="10dp">
+  <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal">
+    <ImageView android:id="@+id/appIcon" android:layout_width="56dp" android:layout_height="56dp" android:src="@drawable/icon_paper"/>
+    <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:orientation="vertical" android:layout_marginStart="14dp">
+      <TextView android:id="@+id/appTitle" style="?attr/sTitleStyle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/app_name"/>
+      <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="今日節目單" android:textColor="?attr/sText2" android:fontFamily="serif" android:textSize="15sp" android:letterSpacing="0.3"/>
+    </LinearLayout>
+    <TextView android:id="@+id/btnSettings" style="?attr/sPillStyle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="⚙ 設定"/>
+  </LinearLayout>
+  <View android:layout_width="match_parent" android:layout_height="6dp" android:layout_marginTop="12dp" android:background="?attr/sDivider"/>
+
+  <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:layout_marginTop="14dp" android:orientation="horizontal">
+    <LinearLayout android:layout_width="0dp" android:layout_weight="62" android:layout_height="match_parent" android:orientation="vertical">
+      <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:gravity="center_vertical">
+        <TextView style="?attr/sSectionStyle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="繼續觀看"/>
+        <TextView android:id="@+id/historyHint" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="14dp"
+            android:text="長按可刪除或從頭播放" android:textColor="?attr/sText2" android:textSize="13sp"/>
+      </LinearLayout>
+      <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:layout_marginTop="8dp">
+        <androidx.recyclerview.widget.RecyclerView android:id="@+id/historyList" android:layout_width="match_parent" android:layout_height="match_parent"
+            android:clipToPadding="false" android:paddingTop="4dp" android:paddingBottom="16dp" android:paddingEnd="10dp" android:paddingStart="2dp"/>
+        <TextView android:id="@+id/historyEmpty" android:layout_width="match_parent" android:layout_height="140dp" android:gravity="center"
+            android:background="?attr/sPanelBg" android:text="節目單還是空的～到右邊的 NAS 挑一部片吧！" android:textColor="?attr/sText2" android:textSize="18sp" android:visibility="gone"/>
+      </FrameLayout>
+    </LinearLayout>
+    <LinearLayout android:layout_width="0dp" android:layout_weight="38" android:layout_height="match_parent" android:orientation="vertical" android:layout_marginStart="30dp">
+      <TextView style="?attr/sSectionStyle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="我的 NAS"/>
+      <androidx.recyclerview.widget.RecyclerView android:id="@+id/serverList" android:layout_width="match_parent" android:layout_height="wrap_content"
+          android:layout_marginTop="8dp" android:clipToPadding="false" android:paddingTop="4dp" android:paddingEnd="6dp" android:paddingStart="2dp"/>
+    </LinearLayout>
+  </LinearLayout>
+</LinearLayout>

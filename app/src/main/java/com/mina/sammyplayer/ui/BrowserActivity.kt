@@ -1,18 +1,18 @@
 package com.mina.sammyplayer.ui
 
 import android.content.Intent
-import android.content.res.ColorStateList
-import android.graphics.Color
 import android.os.Bundle
 import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
+import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
-import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
+import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.mina.sammyplayer.R
@@ -24,7 +24,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-class BrowserActivity : AppCompatActivity() {
+/** A folder on the NAS: rows in 黃銅劇院 and 剪紙戲台, two columns of rows in 藍圖工坊, tiles in 霓虹夜幕 and 像素街機. */
+class BrowserActivity : ThemedActivity() {
     private lateinit var server: Server
     private lateinit var list: RecyclerView
     private lateinit var loading: View
@@ -36,6 +37,9 @@ class BrowserActivity : AppCompatActivity() {
     private val focusMemory = HashMap<String, String>()   // folder -> last focused child name
     private var loadJob: Job? = null
     private var pendingFocus: String? = null
+    private val tiles get() = style.browse == Themes.Browse.GRID3 || style.browse == Themes.Browse.GRID4
+    /** episode numbers in front of the videos */
+    private val numbered get() = style.key == "paper" || style.key == "blueprint" || style.key == "pixel"
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -45,7 +49,12 @@ class BrowserActivity : AppCompatActivity() {
         loading = findViewById(R.id.loading)
         errorBox = findViewById(R.id.errorBox)
         playAll = findViewById(R.id.btnPlayAll)
-        list.layoutManager = LinearLayoutManager(this)
+        list.layoutManager = when (style.browse) {
+            Themes.Browse.LIST -> LinearLayoutManager(this)
+            Themes.Browse.LIST2 -> GridLayoutManager(this, 2)
+            Themes.Browse.GRID3 -> GridLayoutManager(this, 3)
+            Themes.Browse.GRID4 -> GridLayoutManager(this, 4)
+        }
         list.itemAnimator = null
         findViewById<TextView>(R.id.title).text = server.displayName
         listOf(R.id.btnHome, R.id.btnRefresh).forEach { findViewById<View>(it).focusPop(1.15f) }
@@ -74,6 +83,8 @@ class BrowserActivity : AppCompatActivity() {
         loadJob?.cancel()
         path = p
         findViewById<TextView>(R.id.path).text = if (p.isEmpty()) "\\\\${server.host}" else "\\\\${server.host}\\${p.replace('/', '\\')}"
+        findViewById<ImageView>(R.id.folderIcon).setImageResource(if (p.isEmpty()) R.drawable.ic_nas else R.drawable.ic_folder)
+        findViewById<TextView>(R.id.count).text = ""
         loading.visibility = View.VISIBLE; errorBox.visibility = View.GONE
         loadJob = lifecycleScope.launch {
             val res = withContext(Dispatchers.IO) {
@@ -90,6 +101,11 @@ class BrowserActivity : AppCompatActivity() {
                 app.servers.setLastFolder(server.id, p)
                 list.adapter = Adapter()
                 playAll.visibility = if (l.count { !it.isDir } > 1) View.VISIBLE else View.GONE
+                val nDirs = l.count { it.isDir }; val nVideos = l.size - nDirs
+                findViewById<TextView>(R.id.count).text = listOfNotNull(
+                    if (nVideos > 0) "$nVideos 部影片" else null,
+                    if (nDirs > 0) (if (p.isEmpty()) "$nDirs 個共用資料夾" else "$nDirs 個資料夾") else null,
+                ).joinToString(" · ")
                 if (l.isEmpty()) {
                     errorBox.visibility = View.VISIBLE
                     findViewById<TextView>(R.id.errorText).text = "這個資料夾裡沒有影片 🙈\n按「返回」回上一層"
@@ -142,28 +158,54 @@ class BrowserActivity : AppCompatActivity() {
             val title: TextView = v.findViewById(R.id.title)
             val meta: TextView = v.findViewById(R.id.meta)
             val progress: ProgressBar = v.findViewById(R.id.progress)
+            val idx: TextView = v.findViewById(R.id.idx)
         }
 
-        override fun onCreateViewHolder(p: ViewGroup, t: Int) =
-            VH(LayoutInflater.from(p.context).inflate(R.layout.item_file, p, false).apply { focusPop(1.02f) })
+        private val firstVideo = entries.indexOfFirst { !it.isDir }
+
+        override fun onCreateViewHolder(p: ViewGroup, t: Int): VH {
+            val v = LayoutInflater.from(p.context).inflate(if (tiles) R.layout.item_file_tile else R.layout.item_file, p, false)
+            when (style.key) {
+                "paper" -> v.focusSlide(dp(8f))
+                "blueprint" -> {}
+                "neon", "pixel" -> v.focusPop(1.06f)
+                else -> v.focusPop(1.02f)
+            }
+            val h = VH(v)
+            if (style.browse == Themes.Browse.LIST2) {
+                // Half-width rows: the size and progress line goes under the name, so the name keeps the width.
+                (h.meta.parent as ViewGroup).removeView(h.meta)
+                (h.title.parent as ViewGroup).addView(h.meta, 1,
+                    LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(2f).toInt() })
+            }
+            return h
+        }
 
         override fun getItemCount() = entries.size
 
         override fun onBindViewHolder(h: VH, i: Int) {
             val e = entries[i]
             h.title.text = e.name
+            h.idx.visibility = when {
+                !numbered -> View.GONE
+                e.isDir -> if (tiles) View.GONE else View.INVISIBLE
+                else -> View.VISIBLE
+            }
+            if (!e.isDir) h.idx.text = if (style.key == "pixel") "No.${i - firstVideo + 1}" else "%02d".format(i - firstVideo + 1)
+            val twoCols = style.browse == Themes.Browse.LIST2
+            val noBar = if (twoCols) View.INVISIBLE else View.GONE   // side-by-side rows keep one height
             if (e.isDir) {
                 h.icon.setImageResource(if (e.isShare) R.drawable.ic_nas else R.drawable.ic_folder)
-                h.icon.imageTintList = ColorStateList.valueOf(Color.parseColor(if (e.isShare) "#5DB7C8" else "#EBB54A"))
-                h.meta.text = ""
-                h.progress.visibility = View.GONE
+                h.icon.imageTintList = ContextCompat.getColorStateList(this@BrowserActivity, if (e.isShare) R.color.c_accent2_focus else R.color.c_accent3_focus)
+                h.meta.text = if (!tiles && !twoCols) "" else if (e.isShare) "共用資料夾" else "資料夾"
+                h.progress.visibility = noBar
                 h.itemView.setOnClickListener { focusMemory[path] = e.name; load(e.path) }
             } else {
                 h.icon.setImageResource(R.drawable.ic_movie)
-                h.icon.imageTintList = ColorStateList.valueOf(Color.parseColor("#E0472F"))
+                h.icon.imageTintList = ContextCompat.getColorStateList(this@BrowserActivity, R.color.c_accent_focus)
                 val hist = app.history.get(server.id, e.path)
                 when {
-                    hist == null -> { h.meta.text = fmtSize(e.size); h.progress.visibility = View.GONE }
+                    hist == null -> { h.meta.text = fmtSize(e.size); h.progress.visibility = noBar }
                     hist.finished -> { h.meta.text = "✔ 看完了 · ${fmtSize(e.size)}"; h.progress.visibility = View.VISIBLE; h.progress.progress = 1000 }
                     else -> {
                         h.meta.text = "看到 ${fmtTime(hist.position)} · ${fmtSize(e.size)}"

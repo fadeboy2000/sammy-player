@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="244dp" android:layout_height="212dp" android:layout_marginEnd="18dp"
+    android:orientation="vertical" android:background="?attr/sCardBg" android:focusable="true" android:clickable="true" android:padding="7dp">
+  <FrameLayout android:id="@+id/thumb" android:layout_width="match_parent" android:layout_height="128dp">
+    <ImageView android:id="@+id/thumbImg" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="centerCrop"/>
+    <View android:id="@+id/thumbPattern" android:layout_width="match_parent" android:layout_height="match_parent" android:background="?attr/sThumbOverlay"/>
+    <ImageView android:id="@+id/thumbIcon" android:layout_width="52dp" android:layout_height="52dp" android:layout_gravity="center" android:src="@drawable/ic_play"/>
+    <TextView android:id="@+id/badge" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="top|end" android:layout_margin="6dp"
+        android:background="?attr/sOsdBg" android:paddingStart="8dp" android:paddingEnd="8dp" android:paddingTop="2dp" android:paddingBottom="2dp"
+        android:textColor="?attr/sText" android:textSize="13sp" android:textStyle="bold"/>
+  </FrameLayout>
+  <ProgressBar android:id="@+id/progress" style="?android:attr/progressBarStyleHorizontal" android:layout_width="match_parent" android:layout_height="6dp"
+      android:layout_marginTop="7dp" android:progressDrawable="?attr/sProgress" android:max="1000"/>
+  <TextView android:id="@+id/title" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:duplicateParentState="true"
+      android:paddingStart="3dp" android:paddingEnd="3dp" android:singleLine="true" android:ellipsize="end" android:textColor="@color/c_text_focus"
+      android:fontFamily="serif" android:textSize="17sp" android:textStyle="bold"/>
+  <TextView android:id="@+id/sub" android:layout_width="match_parent" android:layout_height="wrap_content" android:duplicateParentState="true"
+      android:paddingStart="3dp" android:paddingEnd="3dp" android:singleLine="true" android:ellipsize="end" android:textColor="@color/c_text2_focus" android:textSize="13sp"/>
+</LinearLayout>

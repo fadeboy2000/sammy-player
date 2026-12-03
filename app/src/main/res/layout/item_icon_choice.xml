@@ -1,9 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="150dp" android:layout_height="wrap_content" android:layout_marginEnd="20dp"
-    android:orientation="vertical" android:gravity="center_horizontal" android:background="@drawable/bg_row"
-    android:focusable="true" android:clickable="true" android:paddingTop="12dp" android:paddingBottom="10dp">
-  <ImageView android:id="@+id/icon" android:layout_width="112dp" android:layout_height="112dp" android:scaleType="fitCenter"/>
-  <TextView android:id="@+id/title" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="8dp"
-      android:duplicateParentState="true" android:textColor="@color/text_on_focus" android:textSize="17sp" android:textStyle="bold"/>
-</LinearLayout>

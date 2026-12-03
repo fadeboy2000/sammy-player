@@ -1,76 +1,524 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.Sammy" parent="Theme.AppCompat.NoActionBar">
-        <item name="android:windowBackground">@color/bg</item>
-        <item name="colorPrimary">@color/pink</item>
-        <item name="colorPrimaryDark">@color/bg</item>
-        <item name="colorAccent">@color/shu</item>
-        <item name="android:textColorPrimary">@color/text</item>
-        <item name="android:textColorSecondary">@color/text2</item>
-        <item name="android:windowFullscreen">true</item>
-        <item name="alertDialogTheme">@style/Theme.Sammy.Dialog</item>
-        <item name="android:editTextStyle">@style/SammyEdit</item>
-        <item name="editTextStyle">@style/SammyEdit</item>
-    </style>
-    <style name="Theme.Sammy.Player">
-        <item name="android:windowBackground">@android:color/black</item>
-    </style>
-    <style name="Theme.Sammy.Dialog" parent="Theme.AppCompat.Dialog.Alert">
-        <item name="android:background">@color/surface</item>
-        <item name="android:windowBackground">@drawable/bg_dialog</item>
-        <item name="colorAccent">@color/shu</item>
-        <item name="android:textColorPrimary">@color/text</item>
-        <item name="android:textColor">@color/text</item>
-        <item name="android:listSelector">@drawable/bg_dialog_sel</item>
-        <item name="buttonBarButtonStyle">@style/DialogButton</item>
-    </style>
-    <style name="DialogButton" parent="Widget.AppCompat.Button.ButtonBar.AlertDialog">
-        <item name="android:textColor">@color/washi</item>
-        <item name="android:textStyle">bold</item>
-        <item name="android:textSize">18sp</item>
-        <item name="android:background">@drawable/bg_dialog_sel</item>
-    </style>
+    <!-- shared widgets: they read the current theme's attributes -->
     <style name="SammyEdit" parent="Widget.AppCompat.EditText">
-        <item name="android:background">@drawable/bg_edit</item>
-        <item name="android:textColor">@color/text</item>
-        <item name="android:textColorHint">#80C8C2DA</item>
+        <item name="android:background">?attr/sEditBg</item>
+        <item name="android:textColor">?attr/sText</item>
+        <item name="android:textColorHint">?attr/sHint</item>
         <item name="android:padding">12dp</item>
         <item name="android:textSize">18sp</item>
         <item name="android:singleLine">true</item>
     </style>
-    <style name="Pill">
-        <item name="android:background">@drawable/bg_pill</item>
-        <item name="android:textColor">@color/pill_text</item>
+    <style name="PillBase">
+        <item name="android:background">?attr/sPillBg</item>
+        <item name="android:textColor">@color/c_pill_text</item>
         <item name="android:textStyle">bold</item>
         <item name="android:textSize">18sp</item>
         <item name="android:paddingStart">24dp</item>
         <item name="android:paddingEnd">24dp</item>
         <item name="android:paddingTop">10dp</item>
-        <item name="android:paddingBottom">10dp</item>
+        <item name="android:paddingBottom">12dp</item>
         <item name="android:focusable">true</item>
         <item name="android:clickable">true</item>
         <item name="android:gravity">center</item>
-    </style>
-    <style name="SectionTitle">
-        <item name="android:textColor">@color/kin</item>
-        <item name="android:fontFamily">serif</item>
-        <item name="android:textSize">22sp</item>
-        <item name="android:textStyle">bold</item>
-        <item name="android:shadowColor">#FF000000</item>
-        <item name="android:shadowDx">2</item>
-        <item name="android:shadowDy">2</item>
-        <item name="android:shadowRadius">1</item>
     </style>
     <style name="CtlBtn">
         <item name="android:layout_width">40dp</item>
         <item name="android:layout_height">40dp</item>
         <item name="android:padding">8dp</item>
-        <item name="android:background">@drawable/bg_ctl_btn</item>
+        <item name="android:background">?attr/sCtlBtnBg</item>
         <item name="android:focusable">true</item>
         <item name="android:clickable">true</item>
         <item name="android:scaleType">fitCenter</item>
-        <item name="tint">@color/tint_on_focus</item>
+        <item name="tint">@color/c_tint_focus</item>
         <item name="android:layout_marginStart">2dp</item>
         <item name="android:layout_marginEnd">2dp</item>
+    </style>
+
+    <style name="Title.Brass" parent="">
+        <item name="android:fontFamily">serif</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textSize">32sp</item>
+        <item name="android:textColor">#FFF3D07A</item>
+        <item name="android:shadowColor">#FF000000</item>
+        <item name="android:shadowDx">2</item>
+        <item name="android:shadowDy">3</item>
+        <item name="android:shadowRadius">3</item>
+    </style>
+    <style name="Section.Brass" parent="">
+        <item name="android:fontFamily">serif</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textSize">23sp</item>
+        <item name="android:textColor">#FFE7C27A</item>
+        <item name="android:shadowColor">#FF000000</item>
+        <item name="android:shadowDx">2</item>
+        <item name="android:shadowDy">2</item>
+        <item name="android:shadowRadius">2</item>
+    </style>
+    <style name="Pill.Brass" parent="PillBase">
+        <item name="android:fontFamily">serif</item>
+    </style>
+    <style name="DialogButton.Brass" parent="Widget.AppCompat.Button.ButtonBar.AlertDialog">
+        <item name="android:textColor">@color/c_text_focus</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textSize">18sp</item>
+        <item name="android:background">@drawable/t_brass_dsel</item>
+    </style>
+    <style name="Dialog.Sammy.Brass" parent="Theme.AppCompat.Dialog.Alert">
+        <item name="android:windowBackground">@drawable/t_brass_dialog</item>
+        <item name="colorAccent">#FFD9A441</item>
+        <item name="android:textColorPrimary">#FFF6E7C8</item>
+        <item name="android:textColor">#FFF6E7C8</item>
+        <item name="android:textColorSecondary">#FFC2A886</item>
+        <item name="android:textColorAlertDialogListItem">@color/c_dialog_item</item>
+        <item name="buttonBarButtonStyle">@style/DialogButton.Brass</item>
+    </style>
+    <style name="Theme.Sammy.Brass" parent="Theme.AppCompat.NoActionBar">
+        <item name="android:windowBackground">@drawable/t_brass_page</item>
+        <item name="android:windowFullscreen">true</item>
+        <item name="colorPrimary">#FFD9A441</item>
+        <item name="colorPrimaryDark">#FF1A110B</item>
+        <item name="colorAccent">#FFD9A441</item>
+        <item name="android:textColorPrimary">#FFF6E7C8</item>
+        <item name="android:textColorSecondary">#FFC2A886</item>
+        <item name="alertDialogTheme">@style/Dialog.Sammy.Brass</item>
+        <item name="android:editTextStyle">@style/SammyEdit</item>
+        <item name="editTextStyle">@style/SammyEdit</item>
+        <item name="sTitleStyle">@style/Title.Brass</item>
+        <item name="sSectionStyle">@style/Section.Brass</item>
+        <item name="sPillStyle">@style/Pill.Brass</item>
+        <item name="sMetaFont">sans-serif</item>
+        <item name="sTopShadow">#FF000000</item>
+        <item name="sBg">#FF1A110B</item>
+        <item name="sSurface">#FF2A1C13</item>
+        <item name="sSurface2">#FF3A2819</item>
+        <item name="sLine">#FF6B4A2A</item>
+        <item name="sText">#FFF6E7C8</item>
+        <item name="sText2">#FFC2A886</item>
+        <item name="sOnFocus">#FF1E1208</item>
+        <item name="sOnFocus2">#FF4A2E12</item>
+        <item name="sAccent">#FFD9A441</item>
+        <item name="sAccent2">#FFE7C27A</item>
+        <item name="sAccent3">#FFD0573F</item>
+        <item name="sGood">#FF9FCB6B</item>
+        <item name="sBad">#FFE06A4F</item>
+        <item name="sHint">#80C2A886</item>
+        <item name="sThumbIcon">#FFFFF3D0</item>
+        <item name="sPlayIcon">#FFF6E7C8</item>
+        <item name="sPillText">#FFF6E7C8</item>
+        <item name="sPillTextFocus">#FF1E1208</item>
+        <item name="sPage">@drawable/t_brass_page</item>
+        <item name="sCardBg">@drawable/t_brass_card</item>
+        <item name="sRowBg">@drawable/t_brass_row</item>
+        <item name="sPillBg">@drawable/t_brass_pill</item>
+        <item name="sEditBg">@drawable/t_brass_edit</item>
+        <item name="sCtlBarBg">@drawable/t_brass_ctlbar</item>
+        <item name="sCtlBtnBg">@drawable/t_brass_ctlbtn</item>
+        <item name="sCtlPlayBg">@drawable/t_brass_ctlplay</item>
+        <item name="sOsdBg">@drawable/t_brass_osd</item>
+        <item name="sTopBarBg">@drawable/t_brass_topbar</item>
+        <item name="sDialogBg">@drawable/t_brass_dialog</item>
+        <item name="sDialogSel">@drawable/t_brass_dsel</item>
+        <item name="sProgress">@drawable/t_brass_progress</item>
+        <item name="sSeekProgress">@drawable/t_brass_seek</item>
+        <item name="sSeekThumb">@drawable/t_brass_thumb</item>
+        <item name="sThumbOverlay">@drawable/t_brass_overlay</item>
+        <item name="sRailBg">@drawable/t_brass_rail</item>
+        <item name="sNavBg">@drawable/t_brass_nav</item>
+        <item name="sPanelBg">@drawable/t_brass_panel</item>
+        <item name="sDivider">@drawable/t_brass_divider</item>
+        <item name="sCtlBarHeight">54dp</item>
+        <item name="sCtlBarSide">40dp</item>
+        <item name="sCtlBarBottom">20dp</item>
+        <item name="sCtlBarPad">10dp</item>
+    </style>
+
+    <style name="Title.Neon" parent="">
+        <item name="android:fontFamily">sans-serif-condensed</item>
+        <item name="android:textStyle">bold|italic</item>
+        <item name="android:textSize">32sp</item>
+        <item name="android:textColor">#FFFFFFFF</item>
+        <item name="android:shadowColor">#FFFF3EA5</item>
+        <item name="android:shadowDx">0</item>
+        <item name="android:shadowDy">0</item>
+        <item name="android:shadowRadius">14</item>
+    </style>
+    <style name="Section.Neon" parent="">
+        <item name="android:fontFamily">sans-serif-condensed</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textSize">22sp</item>
+        <item name="android:textColor">#FF29E6FF</item>
+        <item name="android:shadowColor">#FF29E6FF</item>
+        <item name="android:shadowDx">0</item>
+        <item name="android:shadowDy">0</item>
+        <item name="android:shadowRadius">10</item>
+        <item name="android:letterSpacing">0.06</item>
+    </style>
+    <style name="Pill.Neon" parent="PillBase">
+        <item name="android:fontFamily">sans-serif-condensed</item>
+    </style>
+    <style name="DialogButton.Neon" parent="Widget.AppCompat.Button.ButtonBar.AlertDialog">
+        <item name="android:textColor">@color/c_text_focus</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textSize">18sp</item>
+        <item name="android:background">@drawable/t_neon_dsel</item>
+    </style>
+    <style name="Dialog.Sammy.Neon" parent="Theme.AppCompat.Dialog.Alert">
+        <item name="android:windowBackground">@drawable/t_neon_dialog</item>
+        <item name="colorAccent">#FFFF3EA5</item>
+        <item name="android:textColorPrimary">#FFF4EEFF</item>
+        <item name="android:textColor">#FFF4EEFF</item>
+        <item name="android:textColorSecondary">#FFA99BC9</item>
+        <item name="android:textColorAlertDialogListItem">@color/c_dialog_item</item>
+        <item name="buttonBarButtonStyle">@style/DialogButton.Neon</item>
+    </style>
+    <style name="Theme.Sammy.Neon" parent="Theme.AppCompat.NoActionBar">
+        <item name="android:windowBackground">@drawable/t_neon_page</item>
+        <item name="android:windowFullscreen">true</item>
+        <item name="colorPrimary">#FFFF3EA5</item>
+        <item name="colorPrimaryDark">#FF0B0614</item>
+        <item name="colorAccent">#FFFF3EA5</item>
+        <item name="android:textColorPrimary">#FFF4EEFF</item>
+        <item name="android:textColorSecondary">#FFA99BC9</item>
+        <item name="alertDialogTheme">@style/Dialog.Sammy.Neon</item>
+        <item name="android:editTextStyle">@style/SammyEdit</item>
+        <item name="editTextStyle">@style/SammyEdit</item>
+        <item name="sTitleStyle">@style/Title.Neon</item>
+        <item name="sSectionStyle">@style/Section.Neon</item>
+        <item name="sPillStyle">@style/Pill.Neon</item>
+        <item name="sMetaFont">sans-serif-condensed</item>
+        <item name="sTopShadow">#FF000000</item>
+        <item name="sBg">#FF0B0614</item>
+        <item name="sSurface">#FF160D26</item>
+        <item name="sSurface2">#FF22123A</item>
+        <item name="sLine">#FF5A2E8C</item>
+        <item name="sText">#FFF4EEFF</item>
+        <item name="sText2">#FFA99BC9</item>
+        <item name="sOnFocus">#FFFFFFFF</item>
+        <item name="sOnFocus2">#FFBDF6FF</item>
+        <item name="sAccent">#FFFF3EA5</item>
+        <item name="sAccent2">#FF29E6FF</item>
+        <item name="sAccent3">#FFFFE45E</item>
+        <item name="sGood">#FF6DFFB2</item>
+        <item name="sBad">#FFFF5C7A</item>
+        <item name="sHint">#80A99BC9</item>
+        <item name="sThumbIcon">#FFFFFFFF</item>
+        <item name="sPlayIcon">#FFFFFFFF</item>
+        <item name="sPillText">#FFFF8CC8</item>
+        <item name="sPillTextFocus">#FFFFFFFF</item>
+        <item name="sPage">@drawable/t_neon_page</item>
+        <item name="sCardBg">@drawable/t_neon_card</item>
+        <item name="sRowBg">@drawable/t_neon_row</item>
+        <item name="sPillBg">@drawable/t_neon_pill</item>
+        <item name="sEditBg">@drawable/t_neon_edit</item>
+        <item name="sCtlBarBg">@drawable/t_neon_ctlbar</item>
+        <item name="sCtlBtnBg">@drawable/t_neon_ctlbtn</item>
+        <item name="sCtlPlayBg">@drawable/t_neon_ctlplay</item>
+        <item name="sOsdBg">@drawable/t_neon_osd</item>
+        <item name="sTopBarBg">@drawable/t_neon_topbar</item>
+        <item name="sDialogBg">@drawable/t_neon_dialog</item>
+        <item name="sDialogSel">@drawable/t_neon_dsel</item>
+        <item name="sProgress">@drawable/t_neon_progress</item>
+        <item name="sSeekProgress">@drawable/t_neon_seek</item>
+        <item name="sSeekThumb">@drawable/t_neon_thumb</item>
+        <item name="sThumbOverlay">@drawable/t_neon_overlay</item>
+        <item name="sRailBg">@drawable/t_neon_rail</item>
+        <item name="sNavBg">@drawable/t_neon_nav</item>
+        <item name="sPanelBg">@drawable/t_neon_panel</item>
+        <item name="sDivider">@drawable/t_neon_divider</item>
+        <item name="sCtlBarHeight">56dp</item>
+        <item name="sCtlBarSide">110dp</item>
+        <item name="sCtlBarBottom">24dp</item>
+        <item name="sCtlBarPad">14dp</item>
+    </style>
+
+    <style name="Title.Paper" parent="">
+        <item name="android:fontFamily">serif</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textSize">32sp</item>
+        <item name="android:textColor">#FFC63B2F</item>
+        <item name="android:shadowColor">#33000000</item>
+        <item name="android:shadowDx">1</item>
+        <item name="android:shadowDy">2</item>
+        <item name="android:shadowRadius">2</item>
+    </style>
+    <style name="Section.Paper" parent="">
+        <item name="android:fontFamily">serif</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textSize">22sp</item>
+        <item name="android:textColor">#FF2F7C82</item>
+    </style>
+    <style name="Pill.Paper" parent="PillBase">
+        <item name="android:fontFamily">serif</item>
+    </style>
+    <style name="DialogButton.Paper" parent="Widget.AppCompat.Button.ButtonBar.AlertDialog">
+        <item name="android:textColor">@color/c_text_focus</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textSize">18sp</item>
+        <item name="android:background">@drawable/t_paper_dsel</item>
+    </style>
+    <style name="Dialog.Sammy.Paper" parent="Theme.AppCompat.Light.Dialog.Alert">
+        <item name="android:windowBackground">@drawable/t_paper_dialog</item>
+        <item name="colorAccent">#FFC63B2F</item>
+        <item name="android:textColorPrimary">#FF2B211C</item>
+        <item name="android:textColor">#FF2B211C</item>
+        <item name="android:textColorSecondary">#FF7A6757</item>
+        <item name="android:textColorAlertDialogListItem">@color/c_dialog_item</item>
+        <item name="buttonBarButtonStyle">@style/DialogButton.Paper</item>
+    </style>
+    <style name="Theme.Sammy.Paper" parent="Theme.AppCompat.Light.NoActionBar">
+        <item name="android:windowBackground">@drawable/t_paper_page</item>
+        <item name="android:windowFullscreen">true</item>
+        <item name="colorPrimary">#FFC63B2F</item>
+        <item name="colorPrimaryDark">#FFF3EAD8</item>
+        <item name="colorAccent">#FFC63B2F</item>
+        <item name="android:textColorPrimary">#FF2B211C</item>
+        <item name="android:textColorSecondary">#FF7A6757</item>
+        <item name="alertDialogTheme">@style/Dialog.Sammy.Paper</item>
+        <item name="android:editTextStyle">@style/SammyEdit</item>
+        <item name="editTextStyle">@style/SammyEdit</item>
+        <item name="sTitleStyle">@style/Title.Paper</item>
+        <item name="sSectionStyle">@style/Section.Paper</item>
+        <item name="sPillStyle">@style/Pill.Paper</item>
+        <item name="sMetaFont">serif</item>
+        <item name="sTopShadow">#00000000</item>
+        <item name="sBg">#FFF3EAD8</item>
+        <item name="sSurface">#FFFFF9EE</item>
+        <item name="sSurface2">#FFEFE2C8</item>
+        <item name="sLine">#FFD8C4A0</item>
+        <item name="sText">#FF2B211C</item>
+        <item name="sText2">#FF7A6757</item>
+        <item name="sOnFocus">#FFFFFFFF</item>
+        <item name="sOnFocus2">#FFFCE3DA</item>
+        <item name="sAccent">#FFC63B2F</item>
+        <item name="sAccent2">#FF2F7C82</item>
+        <item name="sAccent3">#FFC07F14</item>
+        <item name="sGood">#FF2E8550</item>
+        <item name="sBad">#FFC63B2F</item>
+        <item name="sHint">#997A6757</item>
+        <item name="sThumbIcon">#FFFFF9EE</item>
+        <item name="sPlayIcon">#FFFFF9EE</item>
+        <item name="sPillText">#FFFFF9EE</item>
+        <item name="sPillTextFocus">#FFFFFFFF</item>
+        <item name="sPage">@drawable/t_paper_page</item>
+        <item name="sCardBg">@drawable/t_paper_card</item>
+        <item name="sRowBg">@drawable/t_paper_row</item>
+        <item name="sPillBg">@drawable/t_paper_pill</item>
+        <item name="sEditBg">@drawable/t_paper_edit</item>
+        <item name="sCtlBarBg">@drawable/t_paper_ctlbar</item>
+        <item name="sCtlBtnBg">@drawable/t_paper_ctlbtn</item>
+        <item name="sCtlPlayBg">@drawable/t_paper_ctlplay</item>
+        <item name="sOsdBg">@drawable/t_paper_osd</item>
+        <item name="sTopBarBg">@drawable/t_paper_topbar</item>
+        <item name="sDialogBg">@drawable/t_paper_dialog</item>
+        <item name="sDialogSel">@drawable/t_paper_dsel</item>
+        <item name="sProgress">@drawable/t_paper_progress</item>
+        <item name="sSeekProgress">@drawable/t_paper_seek</item>
+        <item name="sSeekThumb">@drawable/t_paper_thumb</item>
+        <item name="sThumbOverlay">@drawable/t_paper_overlay</item>
+        <item name="sRailBg">@drawable/t_paper_rail</item>
+        <item name="sNavBg">@drawable/t_paper_nav</item>
+        <item name="sPanelBg">@drawable/t_paper_panel</item>
+        <item name="sDivider">@drawable/t_paper_divider</item>
+        <item name="sCtlBarHeight">58dp</item>
+        <item name="sCtlBarSide">0dp</item>
+        <item name="sCtlBarBottom">0dp</item>
+        <item name="sCtlBarPad">52dp</item>
+    </style>
+
+    <style name="Title.Blueprint" parent="">
+        <item name="android:fontFamily">monospace</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textSize">28sp</item>
+        <item name="android:textColor">#FFEAF4FF</item>
+        <item name="android:letterSpacing">0.08</item>
+    </style>
+    <style name="Section.Blueprint" parent="">
+        <item name="android:fontFamily">monospace</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textSize">20sp</item>
+        <item name="android:textColor">#FF9FD8FF</item>
+        <item name="android:letterSpacing">0.08</item>
+    </style>
+    <style name="Pill.Blueprint" parent="PillBase">
+        <item name="android:fontFamily">monospace</item>
+    </style>
+    <style name="DialogButton.Blueprint" parent="Widget.AppCompat.Button.ButtonBar.AlertDialog">
+        <item name="android:textColor">@color/c_text_focus</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textSize">18sp</item>
+        <item name="android:background">@drawable/t_blueprint_dsel</item>
+    </style>
+    <style name="Dialog.Sammy.Blueprint" parent="Theme.AppCompat.Dialog.Alert">
+        <item name="android:windowBackground">@drawable/t_blueprint_dialog</item>
+        <item name="colorAccent">#FFFFB04D</item>
+        <item name="android:textColorPrimary">#FFEAF4FF</item>
+        <item name="android:textColor">#FFEAF4FF</item>
+        <item name="android:textColorSecondary">#FFA9C6E6</item>
+        <item name="android:textColorAlertDialogListItem">@color/c_dialog_item</item>
+        <item name="buttonBarButtonStyle">@style/DialogButton.Blueprint</item>
+    </style>
+    <style name="Theme.Sammy.Blueprint" parent="Theme.AppCompat.NoActionBar">
+        <item name="android:windowBackground">@drawable/t_blueprint_page</item>
+        <item name="android:windowFullscreen">true</item>
+        <item name="colorPrimary">#FFFFB04D</item>
+        <item name="colorPrimaryDark">#FF0F3B6A</item>
+        <item name="colorAccent">#FFFFB04D</item>
+        <item name="android:textColorPrimary">#FFEAF4FF</item>
+        <item name="android:textColorSecondary">#FFA9C6E6</item>
+        <item name="alertDialogTheme">@style/Dialog.Sammy.Blueprint</item>
+        <item name="android:editTextStyle">@style/SammyEdit</item>
+        <item name="editTextStyle">@style/SammyEdit</item>
+        <item name="sTitleStyle">@style/Title.Blueprint</item>
+        <item name="sSectionStyle">@style/Section.Blueprint</item>
+        <item name="sPillStyle">@style/Pill.Blueprint</item>
+        <item name="sMetaFont">monospace</item>
+        <item name="sTopShadow">#FF000000</item>
+        <item name="sBg">#FF0F3B6A</item>
+        <item name="sSurface">#FF13467D</item>
+        <item name="sSurface2">#FF185592</item>
+        <item name="sLine">#FF8FBCE6</item>
+        <item name="sText">#FFEAF4FF</item>
+        <item name="sText2">#FFA9C6E6</item>
+        <item name="sOnFocus">#FF0F3B6A</item>
+        <item name="sOnFocus2">#FF2D5F93</item>
+        <item name="sAccent">#FFFFB04D</item>
+        <item name="sAccent2">#FF9FD8FF</item>
+        <item name="sAccent3">#FFFFFFFF</item>
+        <item name="sGood">#FF7CE0A0</item>
+        <item name="sBad">#FFFF8A7A</item>
+        <item name="sHint">#80A9C6E6</item>
+        <item name="sThumbIcon">#FFEAF4FF</item>
+        <item name="sPlayIcon">#FFEAF4FF</item>
+        <item name="sPillText">#FFEAF4FF</item>
+        <item name="sPillTextFocus">#FF0F3B6A</item>
+        <item name="sPage">@drawable/t_blueprint_page</item>
+        <item name="sCardBg">@drawable/t_blueprint_card</item>
+        <item name="sRowBg">@drawable/t_blueprint_row</item>
+        <item name="sPillBg">@drawable/t_blueprint_pill</item>
+        <item name="sEditBg">@drawable/t_blueprint_edit</item>
+        <item name="sCtlBarBg">@drawable/t_blueprint_ctlbar</item>
+        <item name="sCtlBtnBg">@drawable/t_blueprint_ctlbtn</item>
+        <item name="sCtlPlayBg">@drawable/t_blueprint_ctlplay</item>
+        <item name="sOsdBg">@drawable/t_blueprint_osd</item>
+        <item name="sTopBarBg">@drawable/t_blueprint_topbar</item>
+        <item name="sDialogBg">@drawable/t_blueprint_dialog</item>
+        <item name="sDialogSel">@drawable/t_blueprint_dsel</item>
+        <item name="sProgress">@drawable/t_blueprint_progress</item>
+        <item name="sSeekProgress">@drawable/t_blueprint_seek</item>
+        <item name="sSeekThumb">@drawable/t_blueprint_thumb</item>
+        <item name="sThumbOverlay">@drawable/t_blueprint_overlay</item>
+        <item name="sRailBg">@drawable/t_blueprint_rail</item>
+        <item name="sNavBg">@drawable/t_blueprint_nav</item>
+        <item name="sPanelBg">@drawable/t_blueprint_panel</item>
+        <item name="sDivider">@drawable/t_blueprint_divider</item>
+        <item name="sCtlBarHeight">52dp</item>
+        <item name="sCtlBarSide">48dp</item>
+        <item name="sCtlBarBottom">22dp</item>
+        <item name="sCtlBarPad">10dp</item>
+    </style>
+
+    <style name="Title.Pixel" parent="">
+        <item name="android:fontFamily">@font/pixel</item>
+        <item name="android:textSize">32sp</item>
+        <item name="android:textColor">#FFFFD23F</item>
+        <item name="android:shadowColor">#FF0D0B1A</item>
+        <item name="android:shadowDx">4</item>
+        <item name="android:shadowDy">4</item>
+        <item name="android:shadowRadius">0.01</item>
+    </style>
+    <style name="Section.Pixel" parent="">
+        <item name="android:fontFamily">@font/pixel</item>
+        <item name="android:textSize">24sp</item>
+        <item name="android:textColor">#FF4CC9F0</item>
+        <item name="android:shadowColor">#FF0D0B1A</item>
+        <item name="android:shadowDx">3</item>
+        <item name="android:shadowDy">3</item>
+        <item name="android:shadowRadius">0.01</item>
+    </style>
+    <style name="Pill.Pixel" parent="PillBase">
+        <item name="android:fontFamily">@font/pixel</item>
+        <item name="android:textStyle">normal</item>
+        <item name="android:textSize">16sp</item>
+    </style>
+    <style name="DialogButton.Pixel" parent="Widget.AppCompat.Button.ButtonBar.AlertDialog">
+        <item name="android:textColor">@color/c_text_focus</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textSize">18sp</item>
+        <item name="android:background">@drawable/t_pixel_dsel</item>
+    </style>
+    <style name="Dialog.Sammy.Pixel" parent="Theme.AppCompat.Dialog.Alert">
+        <item name="android:windowBackground">@drawable/t_pixel_dialog</item>
+        <item name="colorAccent">#FFFF5A5F</item>
+        <item name="android:textColorPrimary">#FFFFFFFF</item>
+        <item name="android:textColor">#FFFFFFFF</item>
+        <item name="android:textColorSecondary">#FFB8C0FF</item>
+        <item name="android:textColorAlertDialogListItem">@color/c_dialog_item</item>
+        <item name="buttonBarButtonStyle">@style/DialogButton.Pixel</item>
+    </style>
+    <style name="Theme.Sammy.Pixel" parent="Theme.AppCompat.NoActionBar">
+        <item name="android:windowBackground">@drawable/t_pixel_page</item>
+        <item name="android:windowFullscreen">true</item>
+        <item name="colorPrimary">#FFFF5A5F</item>
+        <item name="colorPrimaryDark">#FF1B1E3C</item>
+        <item name="colorAccent">#FFFF5A5F</item>
+        <item name="android:textColorPrimary">#FFFFFFFF</item>
+        <item name="android:textColorSecondary">#FFB8C0FF</item>
+        <item name="alertDialogTheme">@style/Dialog.Sammy.Pixel</item>
+        <item name="android:editTextStyle">@style/SammyEdit</item>
+        <item name="editTextStyle">@style/SammyEdit</item>
+        <item name="sTitleStyle">@style/Title.Pixel</item>
+        <item name="sSectionStyle">@style/Section.Pixel</item>
+        <item name="sPillStyle">@style/Pill.Pixel</item>
+        <item name="sMetaFont">monospace</item>
+        <item name="sTopShadow">#FF000000</item>
+        <item name="sBg">#FF1B1E3C</item>
+        <item name="sSurface">#FF2B2F5E</item>
+        <item name="sSurface2">#FF3C4180</item>
+        <item name="sLine">#FF0D0B1A</item>
+        <item name="sText">#FFFFFFFF</item>
+        <item name="sText2">#FFB8C0FF</item>
+        <item name="sOnFocus">#FF0D0B1A</item>
+        <item name="sOnFocus2">#FF3A3150</item>
+        <item name="sAccent">#FFFF5A5F</item>
+        <item name="sAccent2">#FF4CC9F0</item>
+        <item name="sAccent3">#FFFFD23F</item>
+        <item name="sGood">#FF6BCB77</item>
+        <item name="sBad">#FFFF5A5F</item>
+        <item name="sHint">#80B8C0FF</item>
+        <item name="sThumbIcon">#FFFFFFFF</item>
+        <item name="sPlayIcon">#FFFFFFFF</item>
+        <item name="sPillText">#FFFFFFFF</item>
+        <item name="sPillTextFocus">#FF0D0B1A</item>
+        <item name="sPage">@drawable/t_pixel_page</item>
+        <item name="sCardBg">@drawable/t_pixel_card</item>
+        <item name="sRowBg">@drawable/t_pixel_row</item>
+        <item name="sPillBg">@drawable/t_pixel_pill</item>
+        <item name="sEditBg">@drawable/t_pixel_edit</item>
+        <item name="sCtlBarBg">@drawable/t_pixel_ctlbar</item>
+        <item name="sCtlBtnBg">@drawable/t_pixel_ctlbtn</item>
+        <item name="sCtlPlayBg">@drawable/t_pixel_ctlplay</item>
+        <item name="sOsdBg">@drawable/t_pixel_osd</item>
+        <item name="sTopBarBg">@drawable/t_pixel_topbar</item>
+        <item name="sDialogBg">@drawable/t_pixel_dialog</item>
+        <item name="sDialogSel">@drawable/t_pixel_dsel</item>
+        <item name="sProgress">@drawable/t_pixel_progress</item>
+        <item name="sSeekProgress">@drawable/t_pixel_seek</item>
+        <item name="sSeekThumb">@drawable/t_pixel_thumb</item>
+        <item name="sThumbOverlay">@drawable/t_pixel_overlay</item>
+        <item name="sRailBg">@drawable/t_pixel_rail</item>
+        <item name="sNavBg">@drawable/t_pixel_nav</item>
+        <item name="sPanelBg">@drawable/t_pixel_panel</item>
+        <item name="sDivider">@drawable/t_pixel_divider</item>
+        <item name="sCtlBarHeight">62dp</item>
+        <item name="sCtlBarSide">32dp</item>
+        <item name="sCtlBarBottom">22dp</item>
+        <item name="sCtlBarPad">12dp</item>
+    </style>
+
+    <!-- the manifest's theme: each screen switches to the chosen style in onCreate. No starting window,
+         so a light style does not open with a flash of the dark default. -->
+    <style name="Theme.Sammy" parent="Theme.Sammy.Brass">
+        <item name="android:windowDisablePreview">true</item>
     </style>
 </resources>

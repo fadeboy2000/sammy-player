@@ -1,0 +1,2 @@
+<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android"><item><shape><gradient android:type="linear" android:angle="270" android:startColor="#FF05020C" android:centerColor="#FF14072A" android:endColor="#FF1E0A36"/></shape></item><item android:gravity="bottom"><bitmap android:src="@drawable/tile_neon_floor" android:gravity="bottom|fill_horizontal"/></item></layer-list>

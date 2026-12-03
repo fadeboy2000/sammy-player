@@ -6,7 +6,6 @@ import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
-import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import com.mina.sammyplayer.subs.OpenSubtitles
 import kotlinx.coroutines.Dispatchers
@@ -15,39 +14,44 @@ import kotlinx.coroutines.withContext
 import com.mina.sammyplayer.BuildConfig
 import com.mina.sammyplayer.R
 
-class SettingsActivity : AppCompatActivity() {
+class SettingsActivity : ThemedActivity() {
+    /** the style card to focus after the screen was rebuilt in a newly chosen style */
+    private var focusStyle: String? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_settings)
+        focusStyle = savedInstanceState?.getString(STATE_FOCUS)
         val s = app.settings
         val toggles = findViewById<LinearLayout>(R.id.toggles)
+        findViewById<ImageView>(R.id.appIcon).setImageResource(style.icon)
 
-        val choices = findViewById<LinearLayout>(R.id.iconChoices)
-        val cards = AppIcons.all.map { st ->
-            val v = LayoutInflater.from(this).inflate(R.layout.item_icon_choice, choices, false)
-            v.findViewById<ImageView>(R.id.icon).setImageResource(st.preview)
+        // App 風格: icon, colours and layouts change together; this screen rebuilds itself in the new style.
+        val choices = findViewById<LinearLayout>(R.id.themeChoices)
+        val cards = Themes.all.map { st ->
+            val v = LayoutInflater.from(this).inflate(R.layout.item_theme_choice, choices, false)
+            v.findViewById<ImageView>(R.id.banner).setImageResource(st.banner)
+            v.findViewById<TextView>(R.id.title).text = (if (st === style) "✔ " else "") + st.label
+            v.findViewById<TextView>(R.id.sub).text = st.blurb
+            // 像素街機's cards have a hard shadow at the lower right: keep the text on the card's face
+            if (style.key == "pixel") v.setPadding(dp(6f).toInt(), dp(6f).toInt(), dp(14f).toInt(), dp(14f).toInt())
             v.focusPop(1.08f)
+            v.setOnClickListener {
+                if (st === style) { toast("現在就是「${st.label}」"); return@setOnClickListener }
+                Themes.use(this, st)
+                focusStyle = st.key
+                toast("換成「${st.label}」了，回主畫面就會看到新的圖示")
+                recreate()
+            }
             choices.addView(v)
             st to v
         }
-        fun markIcon() {
-            val cur = AppIcons.current(this)
-            for ((st, v) in cards) v.findViewById<TextView>(R.id.title).text = (if (st === cur) "✔ " else "") + st.label
-        }
-        markIcon()
-        for ((st, v) in cards) v.setOnClickListener {
-            if (AppIcons.current(this) === st) { toast("現在就是「${st.label}」"); return@setOnClickListener }
-            AppIcons.use(this, st)
-            markIcon()
-            toast("圖示換成「${st.label}」了，回主畫面就會看到")
-        }
 
         fun row(label: () -> String, onClick: () -> Unit) {
-            val v = LayoutInflater.from(this).inflate(R.layout.item_file, toggles, false)
-            v.findViewById<android.view.View>(R.id.icon).visibility = android.view.View.GONE
+            val v = LayoutInflater.from(this).inflate(R.layout.item_setting_row, toggles, false)
             val t = v.findViewById<TextView>(R.id.title)
             t.text = label()
-            v.focusPop(1.02f)
+            if (style.key == "paper") v.focusSlide(dp(8f)) else if (style.key != "blueprint") v.focusPop(1.02f)
             v.setOnClickListener { onClick(); t.text = label() }
             toggles.addView(v)
         }
@@ -80,7 +84,7 @@ class SettingsActivity : AppCompatActivity() {
             setOnClickListener {
                 saveOs()
                 if (s.osApiKey.isBlank()) { status.text = "請先填 API 金鑰"; return@setOnClickListener }
-                status.setTextColor(getColor(R.color.text2)); status.text = "測試中…"
+                status.setTextColor(attrColor(R.attr.sText2)); status.text = "測試中…"
                 lifecycleScope.launch {
                     val res = withContext(Dispatchers.IO) {
                         runCatching {
@@ -91,12 +95,21 @@ class SettingsActivity : AppCompatActivity() {
                             "✔ API 金鑰可用，搜尋到 $n 筆；$loginMsg"
                         }
                     }
-                    res.onSuccess { status.setTextColor(getColor(R.color.wakatake)); status.text = it }
-                    res.onFailure { status.setTextColor(getColor(R.color.kin)); status.text = "✘ ${it.message}" }
+                    res.onSuccess { status.setTextColor(attrColor(R.attr.sGood)); status.text = it }
+                    res.onFailure { status.setTextColor(attrColor(R.attr.sBad)); status.text = "✘ ${it.message}" }
                 }
             }
         }
-        findViewById<TextView>(R.id.about).text = "Sammy 播放器 v${BuildConfig.VERSION_NAME} · 播放核心 libVLC（LGPL）· SMB：smbj"
-        toggles.getChildAt(0)?.requestFocus()
+        findViewById<TextView>(R.id.about).text = "Sammy 播放器 v${BuildConfig.VERSION_NAME} · 風格「${style.label}」 · 播放核心 libVLC（LGPL）· SMB：smbj" +
+            (if (style.key == "pixel") " · 點陣字 GNU Unifont（OFL）" else "")
+        // start on the style in use (or the one just picked), the first thing on the page
+        (cards.firstOrNull { it.first.key == (focusStyle ?: style.key) }?.second ?: toggles.getChildAt(0))?.requestFocus()
     }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        focusStyle?.let { outState.putString(STATE_FOCUS, it) }
+    }
+
+    companion object { private const val STATE_FOCUS = "focus_style" }
 }

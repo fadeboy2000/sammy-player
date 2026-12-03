@@ -5,7 +5,6 @@ import android.os.Bundle
 import android.view.View
 import android.widget.EditText
 import android.widget.TextView
-import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import com.mina.sammyplayer.R
 import com.mina.sammyplayer.data.Server
@@ -14,7 +13,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-class ServerEditActivity : AppCompatActivity() {
+class ServerEditActivity : ThemedActivity() {
     private var editing: Server? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -42,13 +41,13 @@ class ServerEditActivity : AppCompatActivity() {
 
         save.setOnClickListener {
             val h = host.text.toString().trim()
-            if (h.isEmpty()) { status.setTextColor(getColor(R.color.pink)); status.text = "請先輸入 NAS 位址"; host.requestFocus(); return@setOnClickListener }
+            if (h.isEmpty()) { status.setTextColor(attrColor(R.attr.sBad)); status.text = "請先輸入 NAS 位址"; host.requestFocus(); return@setOnClickListener }
             val s = Server(
                 id = editing?.id ?: ServerStore.newId(), name = name.text.toString().trim(), host = h,
                 share = share.text.toString().trim().trim('/', '\\').replace('\\', '/'),
                 user = user.text.toString().trim(), pass = pass.text.toString(), domain = domain.text.toString().trim(),
             )
-            status.setTextColor(getColor(R.color.yellow)); status.text = "連線中…"
+            status.setTextColor(attrColor(R.attr.sAccent2)); status.text = "連線中…"
             save.isEnabled = false
             lifecycleScope.launch {
                 val res = withContext(Dispatchers.IO) {
@@ -64,7 +63,7 @@ class ServerEditActivity : AppCompatActivity() {
                     }
                     finish()
                 }.onFailure { e ->
-                    status.setTextColor(getColor(R.color.pink))
+                    status.setTextColor(attrColor(R.attr.sBad))
                     status.text = "連線失敗：${e.message ?: e.javaClass.simpleName}"
                     confirm("連線失敗", "${e.message ?: e.javaClass.simpleName}\n\n要先儲存設定嗎？", "仍然儲存") {
                         app.servers.save(s); app.smb.forget(s.id); finish()

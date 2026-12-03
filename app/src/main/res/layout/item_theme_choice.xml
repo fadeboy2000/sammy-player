@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- one style in Settings: its TV banner, name and home layout -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="158dp" android:layout_height="wrap_content" android:layout_marginEnd="11dp"
+    android:orientation="vertical" android:background="?attr/sCardBg" android:focusable="true" android:clickable="true" android:padding="6dp">
+  <ImageView android:id="@+id/banner" android:layout_width="match_parent" android:layout_height="82dp" android:scaleType="centerCrop" android:duplicateParentState="true"/>
+  <TextView android:id="@+id/title" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:duplicateParentState="true"
+      android:gravity="center" android:singleLine="true" android:textColor="@color/c_text_focus" android:textSize="16sp" android:textStyle="bold"/>
+  <TextView android:id="@+id/sub" android:layout_width="match_parent" android:layout_height="wrap_content" android:duplicateParentState="true"
+      android:gravity="center" android:singleLine="true" android:textColor="@color/c_text2_focus" android:textSize="12sp"/>
+</LinearLayout>

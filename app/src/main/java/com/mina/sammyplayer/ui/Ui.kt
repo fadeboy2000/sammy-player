@@ -2,6 +2,9 @@ package com.mina.sammyplayer.ui
 
 import android.app.Activity
 import android.content.Context
+import android.content.res.ColorStateList
+import android.graphics.drawable.Drawable
+import android.util.TypedValue
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ArrayAdapter
@@ -37,11 +40,45 @@ fun fmtAgo(t: Long): String {
 
 fun Context.toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
 
+/** A colour of the current style (R.attr.sAccent, ...). */
+fun Context.attrColor(attr: Int): Int {
+    val tv = TypedValue()
+    theme.resolveAttribute(attr, tv, true)
+    return if (tv.type in TypedValue.TYPE_FIRST_COLOR_INT..TypedValue.TYPE_LAST_COLOR_INT) tv.data else getColor(tv.resourceId)
+}
+
+fun Context.attrTint(attr: Int): ColorStateList = ColorStateList.valueOf(attrColor(attr))
+
+/** A drawable of the current style (R.attr.sDialogSel, ...); a new copy each time. */
+fun Context.attrDrawable(attr: Int): Drawable? {
+    val tv = TypedValue()
+    if (!theme.resolveAttribute(attr, tv, true) || tv.resourceId == 0) return null
+    return ContextCompat.getDrawable(this, tv.resourceId)
+}
+
+/** A dimension of the current style in pixels. */
+fun Context.attrDimen(attr: Int): Int {
+    val tv = TypedValue()
+    theme.resolveAttribute(attr, tv, true)
+    return TypedValue.complexToDimensionPixelSize(tv.data, resources.displayMetrics)
+}
+
+fun Context.dp(v: Float): Float = v * resources.displayMetrics.density
+
 /** Pop-out on focus, the playful TV way. */
 fun View.focusPop(scale: Float = 1.06f) {
     val prev = onFocusChangeListener
     setOnFocusChangeListener { v, f ->
         v.animate().scaleX(if (f) scale else 1f).scaleY(if (f) scale else 1f).translationZ(if (f) 12f else 0f).setDuration(120).start()
+        prev?.onFocusChange(v, f)
+    }
+}
+
+/** Slides a row sideways on focus, like a page pulled out of a programme booklet. */
+fun View.focusSlide(dx: Float) {
+    val prev = onFocusChangeListener
+    setOnFocusChangeListener { v, f ->
+        v.animate().translationX(if (f) dx else 0f).translationZ(if (f) 6f else 0f).setDuration(120).start()
         prev?.onFocusChange(v, f)
     }
 }
@@ -60,7 +97,7 @@ fun Activity.pickList(title: String, items: List<String>, checked: Int = -1, onP
         d.listView?.let { lv ->
             // AppCompat's dialog list ignores the theme's listSelector, so the row picked with the
             // remote was invisible. Set the highlight explicitly and start on the checked row.
-            lv.selector = ContextCompat.getDrawable(this, R.drawable.sel_dialog_item)!!
+            attrDrawable(R.attr.sDialogSel)?.let { lv.selector = it }
             lv.setDrawSelectorOnTop(false)
             lv.requestFocus()
             lv.setSelection(if (checked in items.indices) checked else 0)
