@@ -21,17 +21,19 @@ import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.mina.sammyplayer.R
+import com.mina.sammyplayer.data.Favorite
 import com.mina.sammyplayer.data.HistoryItem
 import com.mina.sammyplayer.data.Server
 
 /**
- * Home: the play history (the most visible spot) and the NAS list. Every style has its own layout:
+ * Home: the play history (the most visible spot), the favourite folders under it, and the NAS list. Every style has its own layout:
  * 黃銅劇院 a spotlight card and rows, 霓虹夜幕 a side rail and grids, 剪紙戲台 a programme list with the NAS
  * in a side column, 藍圖工坊 a compact list with a big preview, 像素街機 a carousel of big cards.
  */
 class MainActivity : ThemedActivity() {
     private lateinit var historyList: RecyclerView
     private lateinit var serverList: RecyclerView
+    private lateinit var favList: RecyclerView
     private lateinit var historyEmpty: TextView
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -40,6 +42,8 @@ class MainActivity : ThemedActivity() {
         Themes.syncLauncher(this)
         historyList = findViewById(R.id.historyList)
         serverList = findViewById(R.id.serverList)
+        favList = findViewById(R.id.favList)
+        favList.itemAnimator = null
         historyEmpty = findViewById(R.id.historyEmpty)
         findViewById<ImageView>(R.id.appIcon).setImageResource(style.icon)
         historyList.itemAnimator = null
@@ -49,23 +53,28 @@ class MainActivity : ThemedActivity() {
             "neon" -> {
                 historyList.layoutManager = GridLayoutManager(this, 3)
                 serverList.layoutManager = GridLayoutManager(this, 3)
+                favList.layoutManager = GridLayoutManager(this, 3)
                 setupRail()
             }
             "paper" -> {
                 historyList.layoutManager = LinearLayoutManager(this)
                 serverList.layoutManager = LinearLayoutManager(this)
+                favList.layoutManager = LinearLayoutManager(this)
             }
             "blueprint" -> {
                 historyList.layoutManager = LinearLayoutManager(this)
                 serverList.layoutManager = LinearLayoutManager(this, across, false)
+                favList.layoutManager = LinearLayoutManager(this, across, false)
             }
             "pixel" -> {
                 historyList.layoutManager = CenteringLayoutManager(this)
                 serverList.layoutManager = LinearLayoutManager(this, across, false)
+                favList.layoutManager = LinearLayoutManager(this, across, false)
             }
             else -> {
                 historyList.layoutManager = LinearLayoutManager(this, across, false)
                 serverList.layoutManager = LinearLayoutManager(this, across, false)
+                favList.layoutManager = LinearLayoutManager(this, across, false)
             }
         }
         findViewById<View>(R.id.btnSettings).apply {
@@ -85,6 +94,10 @@ class MainActivity : ThemedActivity() {
             (historyList.findViewHolderForAdapterPosition(0)?.itemView?.takeIf { historyList.visibility == View.VISIBLE }
                 ?: serverList.findViewHolderForAdapterPosition(0)?.itemView)?.requestFocus()
         }
+        findViewById<View>(R.id.navFav).setOnClickListener {
+            scroll.smoothScrollTo(0, findViewById<View>(R.id.secFav).top)
+            favList.findViewHolderForAdapterPosition(0)?.itemView?.requestFocus()
+        }
         findViewById<View>(R.id.navNas).setOnClickListener {
             scroll.smoothScrollTo(0, findViewById<View>(R.id.secNas).top)
             serverList.findViewHolderForAdapterPosition(0)?.itemView?.requestFocus()
@@ -100,6 +113,12 @@ class MainActivity : ThemedActivity() {
         historyList.visibility = if (empty) View.GONE else View.VISIBLE
         findViewById<View>(R.id.historyHint).visibility = if (empty) View.GONE else View.VISIBLE
         serverList.adapter = ServerAdapter(app.servers.all())
+        val favs = app.favorites.all().filter { app.servers.get(it.serverId) != null }
+        favList.adapter = FavAdapter(favs)
+        val favVis = if (favs.isEmpty()) View.GONE else View.VISIBLE
+        favList.visibility = favVis
+        findViewById<View>(R.id.secFav).visibility = favVis
+        findViewById<View?>(R.id.navFav)?.visibility = favVis
         if (style.key == "blueprint") showDetail(hist.firstOrNull())
         // Most visible spot: focus the latest history entry.
         historyList.post {
@@ -110,7 +129,10 @@ class MainActivity : ThemedActivity() {
         }
     }
 
-    /** Leaving the play history for the NAS list lands on the first NAS, not on whichever card is nearest (often 新增 NAS). */
+    /**
+     * Leaving the play history lands on the first favourite (or the first NAS when there are none), and leaving
+     * the favourites lands on the first NAS, not on whichever card is nearest (often 新增 NAS).
+     */
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (event.action == KeyEvent.ACTION_DOWN) {
             val dir = when (event.keyCode) {
@@ -119,10 +141,17 @@ class MainActivity : ThemedActivity() {
                 else -> 0
             }
             val from = currentFocus
-            if (dir != 0 && from != null && historyList.findContainingItemView(from) != null) {
-                val next = from.focusSearch(dir)
-                val first = serverList.findViewHolderForAdapterPosition(0)?.itemView
-                if (next != null && first != null && next !== first && serverList.findContainingItemView(next) != null) {
+            val hasFavs = favList.visibility == View.VISIBLE && (favList.adapter?.itemCount ?: 0) > 0
+            val below = when {
+                from == null || dir == 0 -> emptyList()
+                historyList.findContainingItemView(from) != null -> if (hasFavs) listOf(favList, serverList) else listOf(serverList)
+                favList.findContainingItemView(from) != null -> listOf(serverList)
+                else -> emptyList()
+            }
+            if (below.isNotEmpty()) {
+                val next = from!!.focusSearch(dir)
+                val first = below[0].findViewHolderForAdapterPosition(0)?.itemView
+                if (next != null && first != null && next !== first && below.any { it.findContainingItemView(next) != null }) {
                     first.requestFocus()
                     return true
                 }
@@ -172,6 +201,26 @@ class MainActivity : ThemedActivity() {
             else -> v.focusPop(scale)
         }
     }
+
+    /** 藍圖工坊: the big preview shows the focused favourite folder. */
+    private fun showFavDetail(f: Favorite) {
+        val icon = findViewById<ImageView>(R.id.detailIcon)
+        findViewById<View>(R.id.detailThumb).background = thumbBg(style.thumbColors[Math.floorMod(f.path.hashCode(), style.thumbColors.size)])
+        findViewById<TextView>(R.id.detailTitle).text = "★ " + f.name
+        findViewById<TextView>(R.id.detailSub).text = favSub(f)
+        findViewById<ProgressBar>(R.id.detailProgress).progress = 0
+        icon.setImageResource(R.drawable.ic_folder)
+        icon.imageTintList = attrTint(R.attr.sThumbIcon)
+        findViewById<TextView>(R.id.detailBadge).apply { visibility = View.VISIBLE; text = "最愛資料夾" }
+    }
+
+    private fun favSub(f: Favorite): String {
+        val parent = f.path.substringBeforeLast('/', "")
+        return (app.servers.get(f.serverId)?.displayName ?: "") + if (parent.isEmpty()) " · 共用資料夾" else " / " + parent.replace("/", " / ")
+    }
+
+    private fun openFolder(f: Favorite) = startActivity(Intent(this, BrowserActivity::class.java)
+        .putExtra(BrowserActivity.EXTRA_SERVER, f.serverId).putExtra(BrowserActivity.EXTRA_PATH, f.path))
 
     /** 藍圖工坊: the big preview of the focused entry. */
     private fun showDetail(it: HistoryItem?) {
@@ -260,6 +309,47 @@ class MainActivity : ThemedActivity() {
         }
     }
 
+    /** Favourite folders: drawn like the NAS entries of the style, with a star. */
+    inner class FavAdapter(private val items: List<Favorite>) : RecyclerView.Adapter<FavAdapter.VH>() {
+        inner class VH(v: View) : RecyclerView.ViewHolder(v) {
+            val icon: ImageView = v.findViewById(R.id.icon)
+            val title: TextView = v.findViewById(R.id.title)
+            val sub: TextView = v.findViewById(R.id.sub)
+            var item: Favorite? = null
+        }
+
+        override fun onCreateViewHolder(p: ViewGroup, t: Int): VH {
+            val v = LayoutInflater.from(p.context).inflate(style.serverItem, p, false)
+            val h = VH(v)
+            if (style.key == "blueprint") v.setOnFocusChangeListener { _, f -> if (f) h.item?.let { showFavDetail(it) } }
+            focusFx(v, when (style.key) { "brass" -> 1.07f; "neon" -> 1.05f; "pixel" -> 1.06f; "blueprint" -> 1.04f; else -> 1f })
+            return h
+        }
+
+        override fun getItemCount() = items.size
+
+        override fun onBindViewHolder(h: VH, i: Int) {
+            val f = items[i]
+            h.item = f
+            h.icon.setImageResource(R.drawable.ic_star)
+            h.icon.imageTintList = ContextCompat.getColorStateList(this@MainActivity, if (style.key == "pixel") R.color.c_pill_text else R.color.c_accent3_focus)
+            h.title.text = f.name
+            h.sub.text = favSub(f)
+            h.itemView.setOnClickListener { openFolder(f) }
+            h.itemView.setOnLongClickListener {
+                whenKeyReleased {
+                    pickList("★ " + f.name, listOf("📂 開啟資料夾", "☆ 從最愛移除")) { c ->
+                        when (c) {
+                            0 -> openFolder(f)
+                            1 -> { app.favorites.remove(f.serverId, f.path); toast("已從最愛移除「${f.name}」"); onResume() }
+                        }
+                    }
+                }
+                true
+            }
+        }
+    }
+
     inner class ServerAdapter(private val items: List<Server>) : RecyclerView.Adapter<ServerAdapter.VH>() {
         inner class VH(v: View) : RecyclerView.ViewHolder(v) {
             val icon: ImageView = v.findViewById(R.id.icon)
@@ -300,7 +390,7 @@ class MainActivity : ThemedActivity() {
                             1 -> startActivity(Intent(this@MainActivity, BrowserActivity::class.java)
                                 .putExtra(BrowserActivity.EXTRA_SERVER, s.id).putExtra(BrowserActivity.EXTRA_PATH, ""))
                             2 -> confirm("刪除 NAS", "確定刪除「${s.displayName}」的連線設定？") {
-                                app.servers.delete(s.id); app.smb.forget(s.id); onResume()
+                                app.servers.delete(s.id); app.smb.forget(s.id); app.favorites.removeServer(s.id); onResume()
                             }
                         }
                     }

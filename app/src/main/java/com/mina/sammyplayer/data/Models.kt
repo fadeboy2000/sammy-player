@@ -50,6 +50,16 @@ data class HistoryItem(
     }
 }
 
+/** A folder the user marked as a favourite, shown on the home screen. path = "share/dir" (as in [SmbEntry.path]). */
+data class Favorite(val serverId: String, val path: String, val addedAt: Long) {
+    val name get() = path.substringAfterLast('/')
+    val key get() = "$serverId|$path"
+    fun toJson() = JSONObject().put("s", serverId).put("p", path).put("t", addedAt)
+    companion object {
+        fun fromJson(o: JSONObject) = Favorite(o.getString("s"), o.getString("p"), o.optLong("t"))
+    }
+}
+
 data class SmbEntry(
     val name: String,
     val path: String,       // full path incl. share

@@ -28,10 +28,20 @@
             android:background="?attr/sPanelBg" android:text="節目單還是空的～到右邊的 NAS 挑一部片吧！" android:textColor="?attr/sText2" android:textSize="18sp" android:visibility="gone"/>
       </FrameLayout>
     </LinearLayout>
-    <LinearLayout android:layout_width="0dp" android:layout_weight="38" android:layout_height="match_parent" android:orientation="vertical" android:layout_marginStart="30dp">
+    <ScrollView android:id="@+id/sideScroll" android:layout_width="0dp" android:layout_weight="38" android:layout_height="match_parent" android:layout_marginStart="30dp"
+        android:fillViewport="true" android:clipToPadding="false">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:paddingBottom="16dp">
+      <LinearLayout android:id="@+id/secFav" android:layout_width="wrap_content" android:layout_height="wrap_content" android:gravity="center_vertical">
+        <TextView style="?attr/sSectionStyle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="我的最愛"/>
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="14dp"
+            android:text="長按可移除" android:textColor="?attr/sText2" android:textSize="13sp"/>
+      </LinearLayout>
+      <androidx.recyclerview.widget.RecyclerView android:id="@+id/favList" android:layout_width="match_parent" android:layout_height="wrap_content"
+          android:layout_marginTop="8dp" android:layout_marginBottom="8dp" android:nestedScrollingEnabled="false" android:clipToPadding="false" android:paddingTop="4dp" android:paddingEnd="6dp" android:paddingStart="2dp"/>
       <TextView style="?attr/sSectionStyle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="我的 NAS"/>
       <androidx.recyclerview.widget.RecyclerView android:id="@+id/serverList" android:layout_width="match_parent" android:layout_height="wrap_content"
-          android:layout_marginTop="8dp" android:clipToPadding="false" android:paddingTop="4dp" android:paddingEnd="6dp" android:paddingStart="2dp"/>
+          android:layout_marginTop="8dp" android:nestedScrollingEnabled="false" android:clipToPadding="false" android:paddingTop="4dp" android:paddingEnd="6dp" android:paddingStart="2dp"/>
     </LinearLayout>
+    </ScrollView>
   </LinearLayout>
 </LinearLayout>

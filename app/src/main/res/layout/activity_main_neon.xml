@@ -15,6 +15,12 @@
       <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="12dp" android:duplicateParentState="true"
           android:text="繼續觀看" android:textColor="@color/c_text_focus" android:fontFamily="sans-serif-condensed" android:textSize="19sp" android:textStyle="bold"/>
     </LinearLayout>
+    <LinearLayout android:id="@+id/navFav" android:layout_width="match_parent" android:layout_height="54dp" android:background="?attr/sNavBg" android:focusable="true" android:clickable="true"
+        android:gravity="center_vertical" android:orientation="horizontal" android:paddingStart="16dp" android:layout_marginTop="6dp">
+      <ImageView android:layout_width="26dp" android:layout_height="26dp" android:src="@drawable/ic_star" android:duplicateParentState="true" app:tint="@color/c_accent2_focus"/>
+      <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="12dp" android:duplicateParentState="true"
+          android:text="我的最愛" android:textColor="@color/c_text_focus" android:fontFamily="sans-serif-condensed" android:textSize="19sp" android:textStyle="bold"/>
+    </LinearLayout>
     <LinearLayout android:id="@+id/navNas" android:layout_width="match_parent" android:layout_height="54dp" android:background="?attr/sNavBg" android:focusable="true" android:clickable="true"
         android:gravity="center_vertical" android:orientation="horizontal" android:paddingStart="16dp" android:layout_marginTop="6dp">
       <ImageView android:layout_width="26dp" android:layout_height="26dp" android:src="@drawable/ic_nas" android:duplicateParentState="true" app:tint="@color/c_accent2_focus"/>
@@ -29,7 +35,7 @@
     </LinearLayout>
     <View android:layout_width="1dp" android:layout_height="0dp" android:layout_weight="1"/>
     <TextView android:id="@+id/historyHint" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center"
-        android:text="長按卡片可刪除\n或從頭播放" android:textColor="?attr/sText2" android:textSize="13sp"/>
+        android:text="長按卡片可刪除、\n從頭播放或移除最愛" android:textColor="?attr/sText2" android:textSize="13sp"/>
   </LinearLayout>
 
   <ScrollView android:id="@+id/scroll" android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent" android:fillViewport="true">
@@ -41,6 +47,9 @@
           android:layout_marginTop="8dp" android:nestedScrollingEnabled="false" android:clipChildren="false" android:clipToPadding="false"/>
       <TextView android:id="@+id/historyEmpty" android:layout_width="match_parent" android:layout_height="140dp" android:gravity="center" android:layout_marginTop="8dp"
           android:background="?attr/sPanelBg" android:text="還沒有播放紀錄～到下面的 NAS 挑一部片吧！" android:textColor="?attr/sText2" android:textSize="18sp" android:visibility="gone"/>
+      <TextView android:id="@+id/secFav" style="?attr/sSectionStyle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="18dp" android:text="我的最愛"/>
+      <androidx.recyclerview.widget.RecyclerView android:id="@+id/favList" android:layout_width="match_parent" android:layout_height="wrap_content"
+          android:layout_marginTop="8dp" android:nestedScrollingEnabled="false" android:clipChildren="false" android:clipToPadding="false"/>
       <TextView android:id="@+id/secNas" style="?attr/sSectionStyle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="18dp" android:text="我的 NAS"/>
       <androidx.recyclerview.widget.RecyclerView android:id="@+id/serverList" android:layout_width="match_parent" android:layout_height="wrap_content"
           android:layout_marginTop="8dp" android:nestedScrollingEnabled="false" android:clipChildren="false" android:clipToPadding="false"/>
