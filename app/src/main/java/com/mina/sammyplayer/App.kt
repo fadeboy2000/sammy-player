@@ -1,6 +1,7 @@
 package com.mina.sammyplayer
 
 import android.app.Application
+import com.mina.sammyplayer.data.FavoriteStore
 import com.mina.sammyplayer.data.FilePrefStore
 import com.mina.sammyplayer.data.FolderPrefStore
 import com.mina.sammyplayer.data.HistoryStore
@@ -13,6 +14,7 @@ import com.mina.sammyplayer.subs.OpenSubtitles
 class App : Application() {
     lateinit var servers: ServerStore; private set
     lateinit var history: HistoryStore; private set
+    lateinit var favorites: FavoriteStore; private set
     lateinit var settings: SettingsStore; private set
     lateinit var folderPrefs: FolderPrefStore; private set
     lateinit var filePrefs: FilePrefStore; private set
@@ -24,6 +26,7 @@ class App : Application() {
         instance = this
         servers = ServerStore(this)
         history = HistoryStore(this)
+        favorites = FavoriteStore(this)
         settings = SettingsStore(this)
         folderPrefs = FolderPrefStore(this)
         filePrefs = FilePrefStore(this)

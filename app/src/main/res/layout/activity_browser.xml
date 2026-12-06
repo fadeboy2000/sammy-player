@@ -15,6 +15,8 @@
     </LinearLayout>
     <TextView android:id="@+id/count" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginEnd="14dp"
         android:textColor="?attr/sText2" android:fontFamily="?attr/sMetaFont" android:textSize="14sp"/>
+    <TextView android:id="@+id/btnFav" style="?attr/sPillStyle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginEnd="10dp"
+        android:text="☆ 加入最愛" android:textSize="15sp" android:visibility="gone"/>
     <TextView android:id="@+id/btnPlayAll" style="?attr/sPillStyle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="▶ 從第一集播放" android:textSize="15sp" android:visibility="gone"/>
     <ImageView android:id="@+id/btnRefresh" style="@style/CtlBtn" android:layout_width="46dp" android:layout_height="46dp" android:padding="10dp" android:layout_marginStart="10dp" android:src="@drawable/ic_refresh" android:contentDescription="重新整理"/>
   </LinearLayout>

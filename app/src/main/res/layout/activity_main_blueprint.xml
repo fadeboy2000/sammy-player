@@ -50,6 +50,13 @@
         <ProgressBar android:id="@+id/detailProgress" style="?android:attr/progressBarStyleHorizontal" android:layout_width="match_parent" android:layout_height="6dp"
             android:layout_marginTop="8dp" android:progressDrawable="?attr/sProgress" android:max="1000"/>
       </LinearLayout>
+      <LinearLayout android:id="@+id/secFav" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:gravity="center_vertical">
+        <TextView style="?attr/sSectionStyle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="我的最愛"/>
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="12dp"
+            android:text="// 長按：移除" android:textColor="?attr/sText2" android:fontFamily="monospace" android:textSize="12sp"/>
+      </LinearLayout>
+      <androidx.recyclerview.widget.RecyclerView android:id="@+id/favList" android:layout_width="match_parent" android:layout_height="wrap_content"
+          android:layout_marginTop="6dp" android:clipToPadding="false" android:paddingTop="2dp" android:paddingBottom="2dp"/>
       <TextView style="?attr/sSectionStyle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:text="我的 NAS"/>
       <androidx.recyclerview.widget.RecyclerView android:id="@+id/serverList" android:layout_width="match_parent" android:layout_height="wrap_content"
           android:layout_marginTop="6dp" android:clipToPadding="false" android:paddingTop="2dp" android:paddingBottom="2dp"/>

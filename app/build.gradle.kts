@@ -9,6 +9,10 @@ plugins {
 
 // Optional build-time defaults for the OpenSubtitles account (secrets.properties is git-ignored
 // and never copied into the source backup). Values are lightly obfuscated, not encrypted.
+// Signing passwords live in the git-ignored keystore.properties.
+val keystoreProps = Properties().apply {
+    rootProject.file("keystore.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
+}
 val osSecrets = Properties().apply {
     rootProject.file("secrets.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
 }
@@ -27,8 +31,8 @@ android {
         applicationId = "com.mina.sammyplayer"
         minSdk = 23
         targetSdk = 34
-        versionCode = 11
-        versionName = "1.6.0"
+        versionCode = 12
+        versionName = "1.7.0"
         ndk { abiFilters += listOf("armeabi-v7a", "arm64-v8a") }
         buildConfigField("String", "OS_KEY_SEED", "\"${obf(osSecrets.getProperty("OS_API_KEY", ""))}\"")
         buildConfigField("String", "OS_USER_SEED", "\"${obf(osSecrets.getProperty("OS_USER", ""))}\"")
@@ -38,9 +42,9 @@ android {
     signingConfigs {
         create("release") {
             storeFile = file("../sammy-release.jks")
-            storePassword = java.util.Properties().apply { rootProject.file("keystore.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) } }.getProperty("storePassword", "")
+            storePassword = keystoreProps.getProperty("storePassword", "")
             keyAlias = "sammy"
-            keyPassword = java.util.Properties().apply { rootProject.file("keystore.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) } }.getProperty("keyPassword", "")
+            keyPassword = keystoreProps.getProperty("keyPassword", "")
         }
     }
 

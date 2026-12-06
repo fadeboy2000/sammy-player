@@ -112,6 +112,39 @@ class HistoryStore(ctx: Context) {
     }
 }
 
+/** Favourite folders, newest first. */
+class FavoriteStore(ctx: Context) {
+    private val sp = ctx.getSharedPreferences("favorites", Context.MODE_PRIVATE)
+    private val lock = Any()
+    private var cache: MutableList<Favorite>? = null
+
+    private fun load(): MutableList<Favorite> = cache ?: run {
+        val arr = runCatching { JSONArray(sp.getString("list", "[]")) }.getOrElse { JSONArray() }
+        (0 until arr.length()).mapNotNull { runCatching { Favorite.fromJson(arr.getJSONObject(it)) }.getOrNull() }.toMutableList().also { cache = it }
+    }
+
+    fun all(): List<Favorite> = synchronized(lock) { load().toList() }
+    fun contains(serverId: String, path: String) = synchronized(lock) { load().any { it.serverId == serverId && it.path == path } }
+
+    fun add(serverId: String, path: String) = synchronized(lock) {
+        val l = load(); l.removeAll { it.serverId == serverId && it.path == path }
+        l.add(0, Favorite(serverId, path, System.currentTimeMillis())); persist(l)
+    }
+
+    fun remove(serverId: String, path: String) = synchronized(lock) { val l = load(); l.removeAll { it.serverId == serverId && it.path == path }; persist(l) }
+    fun removeServer(serverId: String) = synchronized(lock) { val l = load(); l.removeAll { it.serverId == serverId }; persist(l) }
+
+    /** Adds the folder if it is not a favourite yet, otherwise removes it. Returns true when it is a favourite afterwards. */
+    fun toggle(serverId: String, path: String): Boolean =
+        synchronized(lock) { if (contains(serverId, path)) { remove(serverId, path); false } else { add(serverId, path); true } }
+
+    private fun persist(l: MutableList<Favorite>) {
+        val arr = JSONArray(); l.forEach { arr.put(it.toJson()) }
+        sp.edit().putString("list", arr.toString()).apply()
+        cache = l
+    }
+}
+
 class SettingsStore(ctx: Context) {
     private val sp = ctx.getSharedPreferences("settings", Context.MODE_PRIVATE)
     var osApiKey: String get() = sp.getString("os_key", "")!!; set(v) = sp.edit().putString("os_key", v.trim()).apply()

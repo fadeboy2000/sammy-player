@@ -31,6 +31,7 @@ class BrowserActivity : ThemedActivity() {
     private lateinit var loading: View
     private lateinit var errorBox: View
     private lateinit var playAll: View
+    private lateinit var favBtn: TextView
     private var rootPath = ""
     private var path = ""
     private var entries: List<SmbEntry> = emptyList()
@@ -49,6 +50,7 @@ class BrowserActivity : ThemedActivity() {
         loading = findViewById(R.id.loading)
         errorBox = findViewById(R.id.errorBox)
         playAll = findViewById(R.id.btnPlayAll)
+        favBtn = findViewById(R.id.btnFav)
         list.layoutManager = when (style.browse) {
             Themes.Browse.LIST -> LinearLayoutManager(this)
             Themes.Browse.LIST2 -> GridLayoutManager(this, 2)
@@ -58,13 +60,14 @@ class BrowserActivity : ThemedActivity() {
         list.itemAnimator = null
         findViewById<TextView>(R.id.title).text = server.displayName
         listOf(R.id.btnHome, R.id.btnRefresh).forEach { findViewById<View>(it).focusPop(1.15f) }
-        listOf(R.id.btnRetry, R.id.btnEdit, R.id.btnPlayAll).forEach { findViewById<View>(it).focusPop(1.08f) }
+        listOf(R.id.btnRetry, R.id.btnEdit, R.id.btnPlayAll, R.id.btnFav).forEach { findViewById<View>(it).focusPop(1.08f) }
         findViewById<View>(R.id.btnHome).setOnClickListener { finish() }
         findViewById<View>(R.id.btnRefresh).setOnClickListener { load(path) }
         findViewById<View>(R.id.btnRetry).setOnClickListener { load(path) }
         findViewById<View>(R.id.btnEdit).setOnClickListener {
             startActivity(Intent(this, ServerEditActivity::class.java).putExtra(ServerEditActivity.EXTRA_ID, server.id)); finish()
         }
+        favBtn.setOnClickListener { toggleFavorite(path) }
         playAll.setOnClickListener { entries.firstOrNull { !it.isDir }?.let { openVideo(it, askResume = true) } }
 
         rootPath = server.share
@@ -79,9 +82,25 @@ class BrowserActivity : ThemedActivity() {
         list.adapter?.notifyDataSetChanged()
     }
 
+    /** The header button shows whether the folder on screen is a favourite. */
+    private fun updateFavButton() {
+        favBtn.visibility = if (path.isEmpty()) View.GONE else View.VISIBLE
+        favBtn.text = if (app.favorites.contains(server.id, path)) "★ 已加入最愛" else "☆ 加入最愛"
+    }
+
+    private fun toggleFavorite(p: String) {
+        if (p.isEmpty()) return
+        val on = app.favorites.toggle(server.id, p)
+        toast(if (on) "★ 已加入最愛，首頁看得到「${p.substringAfterLast('/')}」" else "已從最愛移除「${p.substringAfterLast('/')}」")
+        updateFavButton()
+        // only the changed row: rebinding everything would drop the focus to the header
+        entries.indexOfFirst { it.path == p }.takeIf { it >= 0 }?.let { list.adapter?.notifyItemChanged(it) }
+    }
+
     private fun load(p: String) {
         loadJob?.cancel()
         path = p
+        updateFavButton()
         findViewById<TextView>(R.id.path).text = if (p.isEmpty()) "\\\\${server.host}" else "\\\\${server.host}\\${p.replace('/', '\\')}"
         findViewById<ImageView>(R.id.folderIcon).setImageResource(if (p.isEmpty()) R.drawable.ic_nas else R.drawable.ic_folder)
         findViewById<TextView>(R.id.count).text = ""
@@ -197,9 +216,27 @@ class BrowserActivity : ThemedActivity() {
             if (e.isDir) {
                 h.icon.setImageResource(if (e.isShare) R.drawable.ic_nas else R.drawable.ic_folder)
                 h.icon.imageTintList = ContextCompat.getColorStateList(this@BrowserActivity, if (e.isShare) R.color.c_accent2_focus else R.color.c_accent3_focus)
-                h.meta.text = if (!tiles && !twoCols) "" else if (e.isShare) "共用資料夾" else "資料夾"
+                val fav = app.favorites.contains(server.id, e.path)
+                h.meta.text = when {
+                    fav -> "★ 最愛"
+                    !tiles && !twoCols -> ""
+                    e.isShare -> "共用資料夾"
+                    else -> "資料夾"
+                }
                 h.progress.visibility = noBar
                 h.itemView.setOnClickListener { focusMemory[path] = e.name; load(e.path) }
+                h.itemView.setOnLongClickListener {
+                    whenKeyReleased {
+                        pickList(e.name, listOf("📂 開啟資料夾", if (fav) "☆ 從最愛移除" else "★ 加入最愛")) { c ->
+                            when (c) {
+                                0 -> { focusMemory[path] = e.name; load(e.path) }
+                                1 -> toggleFavorite(e.path)
+                            }
+                        }
+                    }
+                    true
+                }
+                return
             } else {
                 h.icon.setImageResource(R.drawable.ic_movie)
                 h.icon.imageTintList = ContextCompat.getColorStateList(this@BrowserActivity, R.color.c_accent_focus)

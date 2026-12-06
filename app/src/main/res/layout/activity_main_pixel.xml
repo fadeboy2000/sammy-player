@@ -3,7 +3,8 @@
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent" android:layout_height="match_parent" android:background="?attr/sPage">
-  <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical"
+  <ScrollView android:id="@+id/scroll" android:layout_width="match_parent" android:layout_height="match_parent" android:fillViewport="true">
+  <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical"
       android:paddingTop="20dp" android:paddingBottom="12dp" android:clipChildren="false" android:clipToPadding="false">
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal"
         android:paddingStart="48dp" android:paddingEnd="48dp">
@@ -24,6 +25,14 @@
     <TextView android:id="@+id/historyEmpty" android:layout_width="match_parent" android:layout_height="150dp" android:gravity="center" android:layout_marginTop="8dp"
         android:layout_marginStart="48dp" android:layout_marginEnd="48dp" android:background="?attr/sPanelBg" android:text="INSERT COIN～到下面的 NAS 挑一部片吧！"
         android:textColor="?attr/sText2" android:textSize="18sp" android:visibility="gone"/>
+    <LinearLayout android:id="@+id/secFav" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:gravity="center_vertical" android:paddingStart="48dp">
+      <TextView style="?attr/sSectionStyle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="我的最愛"/>
+      <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="16dp"
+          android:text="長按：移除" android:textColor="?attr/sText2" android:textSize="14sp"/>
+    </LinearLayout>
+    <androidx.recyclerview.widget.RecyclerView android:id="@+id/favList" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginTop="2dp" android:clipChildren="false" android:clipToPadding="false" android:paddingStart="48dp" android:paddingEnd="48dp"
+        android:paddingTop="8dp" android:paddingBottom="8dp"/>
     <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:gravity="center_vertical" android:paddingStart="48dp">
       <TextView style="?attr/sSectionStyle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="我的 NAS"/>
     </LinearLayout>
@@ -31,4 +40,5 @@
         android:layout_marginTop="2dp" android:clipChildren="false" android:clipToPadding="false" android:paddingStart="48dp" android:paddingEnd="48dp"
         android:paddingTop="8dp" android:paddingBottom="8dp"/>
   </LinearLayout>
+  </ScrollView>
 </FrameLayout>
