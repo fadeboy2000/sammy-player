@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- live TV: the picture, a channel banner at the bottom, the channel list sliding in from the left, a number being typed. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/root" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="@android:color/black" android:focusable="true" android:focusableInTouchMode="true">
+
+  <org.videolan.libvlc.util.VLCVideoLayout android:id="@+id/video" android:layout_width="match_parent" android:layout_height="match_parent"
+      android:fitsSystemWindows="false"/>
+
+  <ProgressBar android:id="@+id/loading" android:layout_width="56dp" android:layout_height="56dp" android:layout_gravity="center"
+      android:indeterminateTint="?attr/sAccent"/>
+
+  <!-- channel banner -->
+  <LinearLayout android:id="@+id/banner" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_gravity="bottom"
+      android:layout_marginStart="?attr/sCtlBarSide" android:layout_marginEnd="?attr/sCtlBarSide" android:layout_marginBottom="?attr/sCtlBarBottom"
+      android:background="?attr/sOsdBg" android:gravity="center_vertical" android:orientation="horizontal"
+      android:paddingStart="18dp" android:paddingEnd="22dp" android:paddingTop="12dp" android:paddingBottom="12dp" android:visibility="gone">
+    <TextView android:id="@+id/bNum" android:layout_width="wrap_content" android:layout_height="wrap_content" android:minWidth="64dp" android:gravity="center"
+        android:textColor="?attr/sAccent" android:fontFamily="?attr/sMetaFont" android:textSize="34sp" android:textStyle="bold"/>
+    <ImageView android:id="@+id/bLogo" android:layout_width="84dp" android:layout_height="52dp" android:layout_marginStart="10dp" android:scaleType="fitCenter" android:visibility="gone"/>
+    <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:layout_marginStart="16dp" android:orientation="vertical">
+      <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical">
+        <TextView android:id="@+id/bName" android:layout_width="wrap_content" android:layout_height="wrap_content" android:singleLine="true" android:ellipsize="end"
+            android:textColor="?attr/sText" android:textSize="22sp" android:textStyle="bold"/>
+        <TextView android:id="@+id/bFav" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="8dp" android:text="★"
+            android:textColor="?attr/sAccent3" android:textSize="18sp" android:visibility="gone"/>
+        <Space android:layout_width="0dp" android:layout_weight="1" android:layout_height="1dp"/>
+        <TextView android:id="@+id/bClock" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:textColor="?attr/sText2" android:fontFamily="?attr/sMetaFont" android:textSize="16sp"/>
+      </LinearLayout>
+      <TextView android:id="@+id/bNow" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:singleLine="true" android:ellipsize="end"
+          android:textColor="?attr/sText" android:textSize="17sp"/>
+      <ProgressBar android:id="@+id/bProgress" style="?android:attr/progressBarStyleHorizontal" android:layout_width="match_parent" android:layout_height="4dp"
+          android:layout_marginTop="6dp" android:progressDrawable="?attr/sProgress" android:max="1000"/>
+      <TextView android:id="@+id/bNext" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:singleLine="true" android:ellipsize="end"
+          android:textColor="?attr/sText2" android:textSize="14sp"/>
+    </LinearLayout>
+  </LinearLayout>
+
+  <!-- channel list -->
+  <LinearLayout android:id="@+id/listPanel" android:layout_width="560dp" android:layout_height="match_parent" android:layout_gravity="start"
+      android:background="?attr/sPanelBg" android:orientation="vertical" android:paddingTop="20dp" android:paddingStart="14dp" android:paddingEnd="14dp" android:visibility="gone">
+    <TextView android:id="@+id/listTitle" style="?attr/sSectionStyle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="8dp" android:text="頻道"/>
+    <androidx.recyclerview.widget.RecyclerView android:id="@+id/list" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:layout_marginTop="8dp"
+        android:clipToPadding="false" android:clipChildren="false" android:paddingBottom="24dp" android:paddingEnd="14dp"/>
+    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="8dp" android:layout_marginBottom="12dp"
+        android:text="← → 切換全部／最愛 · 長按加入最愛" android:textColor="?attr/sHint" android:textSize="13sp"/>
+  </LinearLayout>
+
+  <!-- number being typed / messages -->
+  <TextView android:id="@+id/osd" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="top|end"
+      android:layout_marginTop="32dp" android:layout_marginEnd="48dp" android:background="?attr/sOsdBg" android:gravity="center"
+      android:paddingStart="20dp" android:paddingEnd="20dp" android:paddingTop="8dp" android:paddingBottom="8dp"
+      android:textColor="?attr/sText" android:textSize="20sp" android:textStyle="bold" android:visibility="gone"/>
+</FrameLayout>

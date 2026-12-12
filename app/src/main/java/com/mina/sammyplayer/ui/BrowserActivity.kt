@@ -68,7 +68,7 @@ class BrowserActivity : ThemedActivity() {
             startActivity(Intent(this, ServerEditActivity::class.java).putExtra(ServerEditActivity.EXTRA_ID, server.id)); finish()
         }
         favBtn.setOnClickListener { toggleFavorite(path) }
-        playAll.setOnClickListener { entries.firstOrNull { !it.isDir }?.let { openVideo(it, askResume = true) } }
+        playAll.setOnClickListener { entries.firstOrNull { !it.isDir && Media.isVideo(it.name) }?.let { openVideo(it, askResume = true) } }
 
         rootPath = server.share
         val start = intent.getStringExtra(EXTRA_PATH) ?: app.servers.lastFolder(server.id) ?: rootPath
@@ -110,8 +110,8 @@ class BrowserActivity : ThemedActivity() {
                 runCatching {
                     if (p.isEmpty()) app.smb.listShares(server)
                     else app.smb.list(server, p)
-                        .filter { it.isDir || Media.isVideo(it.name) }
-                        .sortedWith(compareBy<SmbEntry> { !it.isDir }.thenComparator { a, b -> Media.naturalOrder.compare(a.name, b.name) })
+                        .filter { it.isDir || Media.isVideo(it.name) || Media.isPlaylist(it.name) }
+                        .sortedWith(compareBy<SmbEntry> { !it.isDir }.thenBy { Media.isPlaylist(it.name) }.thenComparator { a, b -> Media.naturalOrder.compare(a.name, b.name) })
                 }
             }
             loading.visibility = View.GONE
@@ -119,8 +119,8 @@ class BrowserActivity : ThemedActivity() {
                 entries = l
                 app.servers.setLastFolder(server.id, p)
                 list.adapter = Adapter()
-                playAll.visibility = if (l.count { !it.isDir } > 1) View.VISIBLE else View.GONE
-                val nDirs = l.count { it.isDir }; val nVideos = l.size - nDirs
+                playAll.visibility = if (l.count { !it.isDir && Media.isVideo(it.name) } > 1) View.VISIBLE else View.GONE
+                val nDirs = l.count { it.isDir }; val nVideos = l.count { !it.isDir && Media.isVideo(it.name) }
                 findViewById<TextView>(R.id.count).text = listOfNotNull(
                     if (nVideos > 0) "$nVideos 部影片" else null,
                     if (nDirs > 0) (if (p.isEmpty()) "$nDirs 個共用資料夾" else "$nDirs 個資料夾") else null,
@@ -169,6 +169,18 @@ class BrowserActivity : ThemedActivity() {
             putExtra(PlayerActivity.EXTRA_PATH, e.path)
             putExtra(PlayerActivity.EXTRA_RESUME, if (askResume) PlayerActivity.RESUME_ASK else PlayerActivity.RESUME_YES)
         })
+    }
+
+    /** An .m3u/.m3u8 file on the NAS becomes a channel list of 電視 (read again from the NAS on every refresh). */
+    private fun importPlaylist(e: SmbEntry) {
+        val url = com.mina.sammyplayer.data.TvSource.nasUrl(server.id, e.path)
+        val have = app.tv.sources().firstOrNull { it.url == url }
+        confirm("匯入電視頻道清單", "把「${e.name}」加入電視的頻道清單？" + if (have != null) "\n（已經加過了，會更新它）" else "", "匯入並開啟電視") {
+            app.tv.upsert(com.mina.sammyplayer.data.TvSource(id = have?.id ?: java.util.UUID.randomUUID().toString(),
+                name = Media.baseName(e.name), kind = com.mina.sammyplayer.data.TvSource.KIND_M3U, url = url, epgUrl = have?.epgUrl ?: ""))
+            com.mina.sammyplayer.data.TvRepo.invalidate()
+            startActivity(Intent(this, TvActivity::class.java))
+        }
     }
 
     inner class Adapter : RecyclerView.Adapter<Adapter.VH>() {
@@ -251,6 +263,12 @@ class BrowserActivity : ThemedActivity() {
                     }
                 }
                 h.itemView.setOnClickListener { openVideo(e, askResume = true) }
+                if (Media.isPlaylist(e.name)) {
+                    h.icon.setImageResource(R.drawable.ic_tv)
+                    h.meta.text = "電視頻道清單"
+                    h.progress.visibility = noBar
+                    h.itemView.setOnClickListener { importPlaylist(e) }
+                }
             }
             h.itemView.setOnLongClickListener(null)
         }

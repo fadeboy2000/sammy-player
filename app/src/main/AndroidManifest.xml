@@ -71,6 +71,10 @@
         <activity android:name=".ui.BrowserActivity" android:screenOrientation="landscape" android:configChanges="keyboard|keyboardHidden|navigation|screenSize|smallestScreenSize|screenLayout|orientation"/>
         <activity android:name=".ui.ServerEditActivity" android:screenOrientation="landscape" android:windowSoftInputMode="adjustPan"/>
         <activity android:name=".ui.SettingsActivity" android:screenOrientation="landscape" android:windowSoftInputMode="adjustPan"/>
+        <activity android:name=".ui.TvActivity" android:screenOrientation="landscape" android:windowSoftInputMode="adjustPan"
+            android:configChanges="keyboard|keyboardHidden|navigation|screenSize|smallestScreenSize|screenLayout|orientation"/>
+        <activity android:name=".ui.TvPlayerActivity" android:screenOrientation="landscape"
+            android:configChanges="keyboard|keyboardHidden|navigation|screenSize|smallestScreenSize|screenLayout|orientation|uiMode"/>
         <activity android:name=".ui.PlayerActivity" android:screenOrientation="landscape"
             android:configChanges="keyboard|keyboardHidden|navigation|screenSize|smallestScreenSize|screenLayout|orientation|uiMode"/>
     </application>

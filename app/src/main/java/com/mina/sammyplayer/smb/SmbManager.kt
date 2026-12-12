@@ -35,6 +35,7 @@ object Media {
 
     fun ext(name: String) = name.substringAfterLast('.', "").lowercase()
     fun isVideo(name: String) = ext(name) in VIDEO
+    fun isPlaylist(name: String) = ext(name) in setOf("m3u", "m3u8")
     fun isSub(name: String) = ext(name) in SUBS && ext(name) != "txt"
     fun baseName(name: String) = name.substringBeforeLast('.')
 

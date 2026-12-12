@@ -362,10 +362,20 @@ class MainActivity : ThemedActivity() {
                 focusFx(it, when (style.key) { "brass" -> 1.07f; "neon" -> 1.05f; "pixel" -> 1.06f; "blueprint" -> 1.04f; else -> 1f })
             })
 
-        override fun getItemCount() = items.size + 1
+        override fun getItemCount() = items.size + 2
 
         override fun onBindViewHolder(h: VH, i: Int) {
             if (i == items.size) {
+                // 電視: the user's own channel lists (IPTV)
+                h.icon.setImageResource(R.drawable.ic_tv)
+                h.icon.imageTintList = ContextCompat.getColorStateList(this@MainActivity, if (style.key == "pixel") R.color.c_pill_text else R.color.c_accent3_focus)
+                val n = app.tv.sources().size
+                h.title.text = "電視"; h.sub.text = if (n == 0) "加入 IPTV 頻道清單" else "直播頻道 · $n 個清單"
+                h.itemView.setOnClickListener { startActivity(Intent(this@MainActivity, TvActivity::class.java)) }
+                h.itemView.setOnLongClickListener(null)
+                return
+            }
+            if (i == items.size + 1) {
                 h.icon.setImageResource(R.drawable.ic_add)
                 h.icon.imageTintList = ContextCompat.getColorStateList(this@MainActivity, if (style.key == "pixel") R.color.c_pill_text else R.color.c_accent_focus)
                 h.title.text = "新增 NAS"; h.sub.text = "SMB 共用資料夾"

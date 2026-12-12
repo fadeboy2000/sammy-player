@@ -7,6 +7,8 @@ import com.mina.sammyplayer.data.FolderPrefStore
 import com.mina.sammyplayer.data.HistoryStore
 import com.mina.sammyplayer.data.ServerStore
 import com.mina.sammyplayer.data.SettingsStore
+import com.mina.sammyplayer.data.TvRepo
+import com.mina.sammyplayer.data.TvStore
 import com.mina.sammyplayer.smb.SmbManager
 import com.mina.sammyplayer.smb.StreamServer
 import com.mina.sammyplayer.subs.OpenSubtitles
@@ -18,6 +20,7 @@ class App : Application() {
     lateinit var settings: SettingsStore; private set
     lateinit var folderPrefs: FolderPrefStore; private set
     lateinit var filePrefs: FilePrefStore; private set
+    lateinit var tv: TvStore; private set
     lateinit var smb: SmbManager; private set
     lateinit var stream: StreamServer; private set
 
@@ -35,6 +38,8 @@ class App : Application() {
         smb = SmbManager { servers.get(it) }
         stream = StreamServer(smb)
         stream.start()
+        tv = TvStore(this)
+        TvRepo.nasToHttp = { id, path -> stream.url(id, path) }
     }
 
     private fun unobf(s: String): String {

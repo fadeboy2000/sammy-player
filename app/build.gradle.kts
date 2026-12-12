@@ -31,8 +31,8 @@ android {
         applicationId = "com.mina.sammyplayer"
         minSdk = 23
         targetSdk = 34
-        versionCode = 12
-        versionName = "1.7.0"
+        versionCode = 13
+        versionName = "1.8.0"
         ndk { abiFilters += listOf("armeabi-v7a", "arm64-v8a") }
         buildConfigField("String", "OS_KEY_SEED", "\"${obf(osSecrets.getProperty("OS_API_KEY", ""))}\"")
         buildConfigField("String", "OS_USER_SEED", "\"${obf(osSecrets.getProperty("OS_USER", ""))}\"")
