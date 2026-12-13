@@ -121,6 +121,11 @@ abstract class ThemedActivity : AppCompatActivity() {
         if (Themes.current(this) !== style) recreate()
     }
 
+    override fun onResume() {
+        super.onResume()
+        com.mina.sammyplayer.update.UpdateUi.onResume(this)
+    }
+
     override fun onContentChanged() {
         super.onContentChanged()
         findViewById<View>(android.R.id.content)?.let { letGlowsShow(it) }

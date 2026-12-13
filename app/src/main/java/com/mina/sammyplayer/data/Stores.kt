@@ -159,6 +159,10 @@ class SettingsStore(ctx: Context) {
     var autoResume: Boolean get() = sp.getBoolean("auto_resume", false); set(v) = sp.edit().putBoolean("auto_resume", v).apply()
     /** The look of the app: one of the keys in ui/Themes.kt (icon, colours and layouts change together). */
     var uiTheme: String get() = sp.getString("ui_theme", "brass")!!; set(v) = sp.edit().putString("ui_theme", v).apply()
+    /** Look for a newer release on GitHub each time the app starts. */
+    var autoUpdate: Boolean get() = sp.getBoolean("auto_update", true); set(v) = sp.edit().putBoolean("auto_update", v).apply()
+    /** A release the user chose to skip ("略過這一版"); the start-up check stays quiet about it. */
+    var skipVersion: String get() = sp.getString("skip_version", "")!!; set(v) = sp.edit().putString("skip_version", v).apply()
 
     /** The place and size last given to a cover box, for the next folder that gets one. */
     var coverGeom: CoverPref
