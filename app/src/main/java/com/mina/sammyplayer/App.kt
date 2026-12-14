@@ -10,6 +10,7 @@ import com.mina.sammyplayer.data.SettingsStore
 import com.mina.sammyplayer.smb.SmbManager
 import com.mina.sammyplayer.smb.StreamServer
 import com.mina.sammyplayer.subs.OpenSubtitles
+import com.mina.sammyplayer.update.Updater
 
 class App : Application() {
     lateinit var servers: ServerStore; private set
@@ -35,6 +36,7 @@ class App : Application() {
         smb = SmbManager { servers.get(it) }
         stream = StreamServer(smb)
         stream.start()
+        Updater.cleanup(this)
     }
 
     private fun unobf(s: String): String {

@@ -24,6 +24,7 @@ import com.mina.sammyplayer.R
 import com.mina.sammyplayer.data.Favorite
 import com.mina.sammyplayer.data.HistoryItem
 import com.mina.sammyplayer.data.Server
+import com.mina.sammyplayer.update.UpdateUi
 
 /**
  * Home: the play history (the most visible spot), the favourite folders under it, and the NAS list. Every style has its own layout:
@@ -120,6 +121,7 @@ class MainActivity : ThemedActivity() {
         findViewById<View>(R.id.secFav).visibility = favVis
         findViewById<View?>(R.id.navFav)?.visibility = favVis
         if (style.key == "blueprint") showDetail(hist.firstOrNull())
+        UpdateUi.checkOnStart(this)
         // Most visible spot: focus the latest history entry.
         historyList.post {
             if (!empty) {

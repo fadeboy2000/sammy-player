@@ -28,3 +28,13 @@ OS_PASS=密碼
 
 ## 模擬器截圖
 `tools/emu/start_emu.sh` 開 Android TV 模擬器（AVD sammytv），`tools/emu/drive.py` 自動走完一種風格的每個畫面並截圖，`tools/emu/collage.py` 拼成總覽圖。截圖用的 APK 請用沒有 `secrets.properties` 的副本建置。
+
+## 自動更新（v1.8.0 起）
+
+打開 App 時會查 GitHub 上這個 repo 的最新 Release（`releases/latest`，不含草稿與預發佈），版本號比目前新、而且有附 `.apk` 檔，就跳出提示，可以直接下載並交給系統安裝；設定頁也能手動「檢查更新」或關掉自動檢查。
+
+發佈新版的步驟：
+1. 改 `app/build.gradle.kts` 的 `versionCode`（遞增）與 `versionName`，用同一把 `sammy-release.jks` 建置。
+2. 在 GitHub 建 Release，tag 用版本號（`v1.8.0` 或 `V1.8.0` 都可以，大小寫與 v 前綴會忽略），把 APK 檔附上去。說明欄（Markdown）會顯示在電視的更新提示裡。
+
+第一次更新時電視會要求允許 Sammy「安裝不明應用程式」，之後就不用。測試時可用 `-PupdateApi=<網址>` 換掉查詢的網址。

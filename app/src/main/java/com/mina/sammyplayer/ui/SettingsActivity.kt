@@ -13,6 +13,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.mina.sammyplayer.BuildConfig
 import com.mina.sammyplayer.R
+import com.mina.sammyplayer.update.UpdateUi
 
 class SettingsActivity : ThemedActivity() {
     /** the style card to focus after the screen was rebuilt in a newly chosen style */
@@ -65,6 +66,8 @@ class SettingsActivity : ThemedActivity() {
         row({ "🈶 字幕編碼：${encs.firstOrNull { it.first == s.subEncoding }?.second ?: s.subEncoding}" }) {
             s.subEncoding = encs[(encs.indexOfFirst { it.first == s.subEncoding } + 1) % encs.size].first
         }
+        row({ "⬆️ 檢查更新（目前 v${BuildConfig.VERSION_NAME}）" }) { UpdateUi.checkNow(this) }
+        row({ "🔔 打開 App 時自動檢查新版：${if (s.autoUpdate) "開" else "關"}" }) { s.autoUpdate = !s.autoUpdate; s.skipVersion = "" }
 
         val key = findViewById<EditText>(R.id.osKey).apply { setText(s.osApiKey) }
         val user = findViewById<EditText>(R.id.osUser).apply { setText(s.osUser) }
