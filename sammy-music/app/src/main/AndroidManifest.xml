@@ -35,6 +35,9 @@
         <activity android:name=".ui.PlayerActivity" android:exported="false" android:launchMode="singleTop"
             android:screenOrientation="landscape"
             android:configChanges="keyboard|keyboardHidden|navigation|screenSize|smallestScreenSize|screenLayout|orientation"/>
+        <activity android:name=".report.TroubleActivity" android:exported="false" android:process=":trouble" android:taskAffinity=".trouble"
+            android:hardwareAccelerated="false" android:launchMode="singleTask" android:excludeFromRecents="true" android:screenOrientation="landscape"
+            android:configChanges="keyboard|keyboardHidden|navigation|screenSize|smallestScreenSize|screenLayout|orientation"/>
         <service android:name=".play.PlayerService" android:exported="true" android:foregroundServiceType="mediaPlayback">
             <intent-filter><action android:name="androidx.media3.session.MediaSessionService"/></intent-filter>
         </service>

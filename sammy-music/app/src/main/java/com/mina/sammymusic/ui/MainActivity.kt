@@ -12,6 +12,8 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import com.mina.sammymusic.App
 import com.mina.sammymusic.report.Reporter
+import com.mina.sammymusic.report.Trouble
+import com.mina.sammymusic.report.TroubleActivity
 import com.mina.sammymusic.update.UpdateUi
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -46,6 +48,8 @@ class MainActivity : KeyActivity() {
 
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
+        if (Trouble.unseen(this)) { Trouble.show(this); finish(); return }
+        if (intent.getBooleanExtra(TroubleActivity.CLEAR, false)) { intent.removeExtra(TroubleActivity.CLEAR); app.queue.set(emptyList()); app.history.set(emptyList()); app.settings.queueIndex = 0; app.settings.queuePos = 0 }
         rail = column().apply { setPadding(dp(16), dp(26), dp(12), dp(20)) }
         rail.addView(label("Sammy", 27, Pal.TOMATO, true).apply { setPadding(dp(14), 0, 0, 0) })
         rail.addView(label("音樂", 14, Pal.DIM, true).apply { setPadding(dp(14), dp(2), 0, dp(20)); letterSpacing = .4f })
@@ -70,7 +74,9 @@ class MainActivity : KeyActivity() {
         }
         rail.addView(now, lp(MATCH, WRAP))
         host = FrameLayout(this)
-        setContentView(row().apply { gravity = Gravity.TOP; addView(rail, lp(dp(190), MATCH)); addView(host, lp(0, MATCH, 1f)); background = box(Pal.INK, 0) })
+        setContentView(row().apply { gravity = Gravity.TOP; addView(rail, lp(dp(190), MATCH)); addView(host, lp(0, MATCH, 1f)); background = box(Pal.INK, 0)
+            if (app.settings.lightDraw) setLayerType(View.LAYER_TYPE_SOFTWARE, null)   // see SettingsStore.lightDraw
+        })
         onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) { override fun handleOnBackPressed() = back() })
         open(tabs[0].second)
         settle()

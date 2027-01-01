@@ -355,12 +355,9 @@ class SettingsPage(a: MainActivity) : Page(a) {
             Item.Line("report", "自動回報錯誤", on(s.autoReport), Icons.NOTE) { s.autoReport = !s.autoReport; onShow() },
             if (!s.autoReport) null else if (!Upload.ready) Item.Line("test", "上傳", "這一版還沒有上傳金鑰，報告只留在電視裡", Icons.NEXT) {}
             else Item.Line("test", "送出一份測試報告", (Upload.problem ?: "已送出 ${Upload.sent} 份") + "・等待 ${Reporter.box.files().size} 份", Icons.NEXT) { test() },
-            Reporter.last?.let { t -> Item.Line("last", "看最近一次的錯誤", "可以拍照傳給開發者", Icons.LIST) { a.menu("最近一次的錯誤", listOf("關閉" to {}), brief(t)) } },
+            Reporter.last?.let { Item.Line("last", "看最近一次的錯誤", "可以拍照傳給開發者", Icons.LIST) { com.mina.sammymusic.report.Trouble.show(a) } },
         ))
     }
-
-    /** The lines that matter, few enough for one photo. */
-    private fun brief(t: String) = t.lineSequence().filter { it.startsWith("code:") || it.startsWith("build:") || it.startsWith("time:") || it.startsWith("  at ") || it.contains("Exception") }.map { it.trim().removePrefix("at ") }.distinct().take(14).joinToString("\n")
 
     private fun test() { app.say("傳送中…"); scope.launch {
         withContext(Dispatchers.IO) { runCatching { Reporter.write(Code.E001, "test", "") }; Upload.run() }

@@ -101,7 +101,7 @@ object Reporter {
     private val sp by lazy { app.getSharedPreferences("report", Context.MODE_PRIVATE) }
 
     /** The newest severe trouble, to be read on the screen when nothing can be sent. */
-    val last: String? get() = File(app.filesDir, "last-trouble.txt").takeIf { it.exists() }?.readText()
+    val last: String? get() = Trouble.read(app)
 
     fun install(a: App) {
         app = a; box = Outbox(File(a.filesDir, "reports"))
@@ -136,11 +136,14 @@ object Reporter {
         if (!runCatching { app.settings.autoReport }.getOrDefault(true)) return
         val now = System.currentTimeMillis()
         val deep = Upload.verbose(code.name)
-        if (!code.severe && !deep || code != Code.E001 && !deep && !ledger.allow("$code|$sign", now)) return ledger.count(code.name, scrub(text.lineSequence().first().take(200)), now)
+        val send = (code.severe || deep) && (code == Code.E001 || deep || ledger.allow("$code|$sign", now))
+        if (!send) ledger.count(code.name, scrub(text.lineSequence().first().take(200)), now)
+        val show = code.severe && code != Code.E000 && code != Code.E001
+        if (!send && !show) return
         val trail = synchronized(steps) { steps.joinToString("\n") }
         val s = scrub(head(code.name, code.label) + "\n" + text + "\n\n--- steps ---\n$trail\n") + if (code == Code.E000 || code == Code.E001) "" else "\n--- logcat (W+) ---\n" + scrub(logcat())
-        box.add(code.name, BuildConfig.VERSION_NAME, s)
-        if (code.severe && code != Code.E000 && code != Code.E001) File(app.filesDir, "last-trouble.txt").writeText(s.take(6000))
+        if (show) Trouble.write(app, s)
+        if (send) box.add(code.name, BuildConfig.VERSION_NAME, s)
     }
 
     private fun head(code: String, label: String): String {
@@ -222,8 +225,12 @@ private object Watchdog {
                     if ("HardwareRenderer" in a && "HardwareRenderer" in b) runCatching { App.instance.settings.lightDraw = true }
                     woke = SystemClock.uptimeMillis()
                     runCatching { Reporter.write(Code.E106, a.lineSequence().firstOrNull { "sammymusic" in it } ?: a.take(80), "main thread silent for $quiet ms\n\n--- main ---\n$a\n--- main, 0.5 s later ---\n$b\n--- others ---\n${others()}") }
+                    Upload.run()   // now, because an app that always gets stuck never lives long enough to send it later
                     woke = SystemClock.uptimeMillis()
-                } else if (quiet > GIVE_UP && !android.os.Debug.isDebuggerConnected()) android.os.Process.killProcess(android.os.Process.myPid())
+                } else if (quiet > GIVE_UP && !android.os.Debug.isDebuggerConnected()) {
+                    runCatching { if (Trouble.unseen(App.instance)) Trouble.show(App.instance) }; Thread.sleep(1500)
+                    android.os.Process.killProcess(android.os.Process.myPid())
+                }
             }
         }, "watchdog").apply { isDaemon = true }.start()
     }

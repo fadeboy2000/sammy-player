@@ -19,8 +19,8 @@ android {
         applicationId = "com.mina.sammymusic"
         minSdk = 23
         targetSdk = 34
-        versionCode = 2
-        versionName = "1.1.0"
+        versionCode = 3
+        versionName = "1.1.1"
         // -PonlineApi=http://10.0.2.2:8765 points both online sources at a local server, for the emulator.
         val test = project.findProperty("onlineApi") as String?
         buildConfigField("String", "AUDIUS_API", "\"${test ?: "https://api.audius.co"}/v1\"")

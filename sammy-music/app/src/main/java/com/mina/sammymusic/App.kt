@@ -31,6 +31,7 @@ class App : Application() {
     override fun onCreate() {
         super.onCreate()
         instance = this
+        if (processName().endsWith(":trouble")) return   // that page needs nothing of the rest
         Reporter.install(this)
         Han.load(assets.open("han.txt").use { String(it.readBytes(), Charsets.UTF_8) })
         servers = ServerStore(this); settings = SettingsStore(this)
@@ -42,6 +43,8 @@ class App : Application() {
         if (settings.roots.isNotEmpty()) library.scan()
         Reporter.start()
     }
+
+    private fun processName(): String = if (android.os.Build.VERSION.SDK_INT >= 28) getProcessName() else runCatching { java.io.File("/proc/self/cmdline").readText().trim('\u0000') }.getOrDefault("")
 
     fun say(msg: String) = Handler(Looper.getMainLooper()).post { Toast.makeText(this, msg, Toast.LENGTH_LONG).show() }
 
