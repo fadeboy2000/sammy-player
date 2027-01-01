@@ -135,6 +135,11 @@ class MainActivity : KeyActivity() {
                     if (n == null || n === f || isIn(n, rail)) { stack.last().remember(); (tabs.firstOrNull { it.first.isSelected } ?: tabs[0]).first.requestFocus(); return true }
                 }
             }
+            // Inside the side bar up and down stay there, so the card of the current song can be reached.
+            if ((e.keyCode == KeyEvent.KEYCODE_DPAD_UP || e.keyCode == KeyEvent.KEYCODE_DPAD_DOWN) && rail.hasFocus()) {
+                android.view.FocusFinder.getInstance().findNextFocus(rail, currentFocus, if (e.keyCode == KeyEvent.KEYCODE_DPAD_UP) View.FOCUS_UP else View.FOCUS_DOWN)?.requestFocus()
+                return true
+            }
             // The end of a list is the end: up and down never fall out into the side bar.
             if ((e.keyCode == KeyEvent.KEYCODE_DPAD_UP || e.keyCode == KeyEvent.KEYCODE_DPAD_DOWN) && !rail.hasFocus()) {
                 val f = currentFocus

@@ -101,7 +101,7 @@ class PlayerActivity : KeyActivity() {
         bar = column().apply {
             gravity = Gravity.CENTER_HORIZONTAL
             addView(seek, lp(dp(430), dp(20))); addView(buttons, lp(WRAP, WRAP, t = dp(2)))
-            setPadding(dp(14), dp(6), dp(14), dp(8)); background = box(Color.argb(150, 10, 16, 20), dp(22)); visibility = View.GONE
+            setPadding(dp(14), dp(6), dp(14), dp(8)); background = box(Color.argb(222, 10, 16, 20), dp(22)); visibility = View.GONE
         }
         tip = label("", 16, Pal.INK, true, 2).apply { setPadding(dp(18), dp(10), dp(18), dp(10)); background = box(Pal.SUN, dp(20)); alpha = 0f; gravity = Gravity.CENTER }
         setContentView(FrameLayout(this).apply {
