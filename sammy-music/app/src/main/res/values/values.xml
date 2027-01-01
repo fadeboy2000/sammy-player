@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Sammy 音樂</string>
+    <style name="Theme.Music" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#122027</item>
+        <item name="android:colorAccent">#FFC928</item>
+        <item name="android:windowFullscreen">true</item>
+        <item name="android:defaultFocusHighlightEnabled" xmlns:tools="http://schemas.android.com/tools" tools:targetApi="26">false</item>
+    </style>
+</resources>
