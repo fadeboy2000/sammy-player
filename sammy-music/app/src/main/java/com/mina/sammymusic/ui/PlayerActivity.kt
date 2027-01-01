@@ -37,6 +37,10 @@ class FaceView(ctx: Context) : View(ctx) {
     lateinit var face: Face
     private var last = 0L
     private val pb = App.instance.playback
+    /** see SettingsStore.lightDraw: the processor draws a half-size picture, the graphics chip only shows it */
+    private val light = App.instance.settings.lightDraw
+    private var small: android.graphics.Bitmap? = null
+    private val smooth = Paint(Paint.FILTER_BITMAP_FLAG)
 
     override fun onDraw(c: Canvas) {
         val now = SystemClock.uptimeMillis()
@@ -47,8 +51,12 @@ class FaceView(ctx: Context) : View(ctx) {
         s.pos = pl.currentPosition; s.dur = if (s.live) 0 else pl.duration.let { if (it > 0) it else pb.current?.durationMs ?: 0 }
         if (s.playing) s.spin = (s.spin + dt * .55f) % 1000f
         pb.spectrum.update(s.playing); s.spectrum = pb.spectrum
-        c.save(); c.scale(width / 1920f, height / 1080f); face.draw(c, s); c.restore()
-        if (isShown) postInvalidateDelayed(if (s.playing || pb.spectrum.bands.any { it > 0 }) 28 else 250)
+        if (light) {
+            val b = small ?: android.graphics.Bitmap.createBitmap(960, 540, android.graphics.Bitmap.Config.ARGB_8888).also { small = it }
+            val k = Canvas(b); k.scale(.5f, .5f); face.draw(k, s)
+            c.drawBitmap(b, null, android.graphics.Rect(0, 0, width, height), smooth)
+        } else { c.save(); c.scale(width / 1920f, height / 1080f); face.draw(c, s); c.restore() }
+        if (isShown) postInvalidateDelayed(if (s.playing || pb.spectrum.bands.any { it > 0 }) (if (light) maxOf(60, 2 * (SystemClock.uptimeMillis() - now)) else 28L) else 250L)   // slow drawing must leave time for the remote
     }
 }
 
@@ -129,7 +137,7 @@ class PlayerActivity : KeyActivity() {
         if (lit) on.add(v) else on.remove(v); tint(v)
     }
 
-    override fun onStart() { super.onStart(); pb.watch(refresh); update(); view.invalidate() }
+    override fun onStart() { super.onStart(); com.mina.sammymusic.report.Reporter.step("player, ${view.face.javaClass.simpleName}"); pb.watch(refresh); update(); view.invalidate() }
     override fun onStop() { pb.unwatch(refresh); pb.savePosition(); super.onStop() }
 
     private fun update() {

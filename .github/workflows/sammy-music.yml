@@ -1,0 +1,21 @@
+# Builds Sammy 音樂 with the key for problem reports. The APK is NOT signed for release: it is signed outside GitHub.
+name: sammy-music
+on:
+  push:
+    branches: ['claude/project-thread-uq7fyb']
+    paths: ['sammy-music/**', '.github/workflows/sammy-music.yml']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: sammy-music } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - run: ./gradlew testReleaseUnitTest assembleRelease --no-daemon
+        env:
+          LOG_UPLOAD_TOKEN: ${{ secrets.LOG_UPLOAD_TOKEN }}
+      - uses: actions/upload-artifact@v4
+        with: { name: sammy-music, path: sammy-music/app/build/outputs/apk/release/*.apk, retention-days: 5 }

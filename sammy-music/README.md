@@ -13,6 +13,13 @@ Android TV 音樂播放器（小米盒子）。和同一個程式庫裡的 Sammy
 
 上／下換介面，左／右換歌，OK 叫出控制列，返回先收控制列再離開。停在進度條上按左／右可快轉。
 
+## 更新與錯誤回報
+
+- **自動更新**：開啟時查詢這個程式庫的 Releases，只看 `music-v` 開頭的 tag（例如 `music-v1.2.0`），附檔名要含 `music` 且為 `.apk`。
+  發佈時**一定要勾「Set as a pre-release」**，否則 Sammy Player 會把它當成自己的新版。
+- **錯誤回報**：見 [docs/錯誤代碼表.md](docs/錯誤代碼表.md)。沒有上傳金鑰的版本，報告只留在電視裡。
+- 測試用參數：`-PonlineApi=`、`-PupdateApi=`、`-PlogApi=`，正式版不可帶。
+
 ## 建置
 
 Android SDK 36、JDK 17 以上：`./gradlew assembleRelease testReleaseUnitTest`。
@@ -24,5 +31,6 @@ Android SDK 36、JDK 17 以上：`./gradlew assembleRelease testReleaseUnitTest`
 - `smb/`：NAS 連線；`SmbDataSource` 讓播放器直接讀 NAS
 - `net/`：Audius 與 Radio Browser
 - `play/`：播放器、背景播放服務、頻譜分析（`Spectrum`，讀解碼後的聲音，不需要麥克風權限）
+- `update/`、`report/`：自動更新；錯誤回報與卡住偵測
 - `ui/`：`Pages`（首頁、分類、搜尋、NAS）、`Faces`（六種播放介面；新增一種只要多寫一個 `Face`）
 - `tools/`：產生中文對照表、圖示、測試音檔的腳本

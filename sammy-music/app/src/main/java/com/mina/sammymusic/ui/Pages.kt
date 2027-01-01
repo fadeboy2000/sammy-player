@@ -1,5 +1,10 @@
 package com.mina.sammymusic.ui
 
+import com.mina.sammymusic.BuildConfig
+import com.mina.sammymusic.report.Code
+import com.mina.sammymusic.report.Reporter
+import com.mina.sammymusic.report.Upload
+import com.mina.sammymusic.update.UpdateUi
 import android.graphics.Typeface
 import android.text.Editable
 import android.text.InputType
@@ -55,9 +60,9 @@ class HomePage(a: MainActivity) : Page(a) {
     override fun onShow() {
         fill()
         if (loading?.isActive != true && (trending == null || radio == null)) loading = scope.launch {
-            val t = async { quietly { Audius.trending().take(20) } }; val r = async { quietly { Radio.byCountry("TW").take(20) } }
-            trending = t.await() ?: trending; radio = r.await() ?: radio
-            fill()
+            // each row appears as soon as it is there; a slow radio list does not hold up the songs
+            launch { quietly { Audius.trending().take(20) }?.let { trending = it; fill() } }
+            launch { quietly { Radio.byCountry("TW").take(20) }?.let { radio = it; fill() } }
         }
     }
 
@@ -326,6 +331,41 @@ class NasPage(a: MainActivity) : Page(a) {
     }
 
     private fun remove(s: Server) { app.servers.delete(s.id); app.smb.forget(s.id); app.settings.roots = app.settings.roots.filterNot { it.startsWith(s.id + "/") }; app.library.scan(); onShow() }
+    override fun firstFocus(): View = rv
+}
+
+class SettingsPage(a: MainActivity) : Page(a) {
+    private lateinit var ad: ItemAdapter; private lateinit var rv: RecyclerView
+
+    override fun build(): View {
+        val g = a.grid(1); rv = g.first; ad = g.second
+        return a.column(a.label("設定", 26, Pal.CREAM, true).apply { setPadding(a.dp(18), a.dp(26), 0, a.dp(6)) }).apply { addView(rv, lp(MATCH, 0, 1f)) }
+    }
+
+    override fun onShow() {
+        val s = app.settings
+        fun on(b: Boolean) = if (b) "開" else "關"
+        ad.set(listOfNotNull(
+            Item.Header("更新"),
+            Item.Line("check", "檢查更新", "目前 v${BuildConfig.VERSION_NAME}", Icons.REPEAT) { UpdateUi.checkNow(a) },
+            Item.Line("auto", "開啟 App 時自動檢查", on(s.autoUpdate), Icons.PLAY) { s.autoUpdate = !s.autoUpdate; onShow() },
+            Item.Header("播放畫面"),
+            Item.Line("light", "輕量繪圖（播放畫面會卡住時使用）", on(s.lightDraw), Icons.FACES) { s.lightDraw = !s.lightDraw; onShow() },
+            Item.Header("錯誤回報"),
+            Item.Line("report", "自動回報錯誤", on(s.autoReport), Icons.NOTE) { s.autoReport = !s.autoReport; onShow() },
+            if (!s.autoReport) null else if (!Upload.ready) Item.Line("test", "上傳", "這一版還沒有上傳金鑰，報告只留在電視裡", Icons.NEXT) {}
+            else Item.Line("test", "送出一份測試報告", (Upload.problem ?: "已送出 ${Upload.sent} 份") + "・等待 ${Reporter.box.files().size} 份", Icons.NEXT) { test() },
+            Reporter.last?.let { t -> Item.Line("last", "看最近一次的錯誤", "可以拍照傳給開發者", Icons.LIST) { a.menu("最近一次的錯誤", listOf("關閉" to {}), brief(t)) } },
+        ))
+    }
+
+    /** The lines that matter, few enough for one photo. */
+    private fun brief(t: String) = t.lineSequence().filter { it.startsWith("code:") || it.startsWith("build:") || it.startsWith("time:") || it.startsWith("  at ") || it.contains("Exception") }.map { it.trim().removePrefix("at ") }.distinct().take(14).joinToString("\n")
+
+    private fun test() { app.say("傳送中…"); scope.launch {
+        withContext(Dispatchers.IO) { runCatching { Reporter.write(Code.E001, "test", "") }; Upload.run() }
+        app.say(Upload.problem?.let { "沒有送出：$it" } ?: "已送出"); onShow()
+    } }
     override fun firstFocus(): View = rv
 }
 

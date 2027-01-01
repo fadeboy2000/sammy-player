@@ -10,6 +10,7 @@ import com.mina.sammymusic.data.ServerStore
 import com.mina.sammymusic.data.SettingsStore
 import com.mina.sammymusic.data.TrackStore
 import com.mina.sammymusic.play.Playback
+import com.mina.sammymusic.report.Reporter
 import com.mina.sammymusic.smb.SmbManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -30,6 +31,7 @@ class App : Application() {
     override fun onCreate() {
         super.onCreate()
         instance = this
+        Reporter.install(this)
         Han.load(assets.open("han.txt").use { String(it.readBytes(), Charsets.UTF_8) })
         servers = ServerStore(this); settings = SettingsStore(this)
         history = TrackStore(this, "history", 60)
@@ -38,6 +40,7 @@ class App : Application() {
         smb = SmbManager { servers.get(it) }
         library = Library(this, smb, settings, scope)
         if (settings.roots.isNotEmpty()) library.scan()
+        Reporter.start()
     }
 
     fun say(msg: String) = Handler(Looper.getMainLooper()).post { Toast.makeText(this, msg, Toast.LENGTH_LONG).show() }

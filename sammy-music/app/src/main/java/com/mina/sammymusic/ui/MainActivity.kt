@@ -11,6 +11,8 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.mina.sammymusic.App
+import com.mina.sammymusic.report.Reporter
+import com.mina.sammymusic.update.UpdateUi
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -50,6 +52,7 @@ class MainActivity : KeyActivity() {
         listOf(
             Triple("首頁", Icons.HOME, HomePage(this)), Triple("分類", Icons.GRID, CategoryPage(this)),
             Triple("搜尋", Icons.SEARCH, SearchPage(this)), Triple("我的 NAS", Icons.NAS, NasPage(this)),
+            Triple("設定", Icons.GEAR, SettingsPage(this)),
         ).forEach { (s, ic, page) ->
             val v = button(s, ic) { open(page) }.apply { gravity = Gravity.START or Gravity.CENTER_VERTICAL; background = focusable(); setPadding(dp(14), dp(12), dp(10), dp(12)) }
             tabs += v to page; rail.addView(v, lp(MATCH, WRAP, b = dp(4)))
@@ -71,9 +74,11 @@ class MainActivity : KeyActivity() {
         onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) { override fun handleOnBackPressed() = back() })
         open(tabs[0].second)
         settle()
+        UpdateUi.checkOnStart(this)
     }
 
     override fun onStart() { super.onStart(); app.playback.watch(refresh); showNow(); stack.lastOrNull()?.onShow() }
+    override fun onResume() { super.onResume(); UpdateUi.onResume(this) }
     override fun onStop() { app.playback.unwatch(refresh); app.playback.savePosition(); super.onStop() }
     override fun onDestroy() { tabs.forEach { it.second.scope.cancel() }; stack.forEach { it.scope.cancel() }; super.onDestroy() }
 
@@ -111,7 +116,7 @@ class MainActivity : KeyActivity() {
         show(stack.last()); settle()
     }
 
-    private fun show(p: Page) { host.removeAllViews(); host.addView(p.view, ViewGroup.LayoutParams(MATCH, MATCH)); p.onShow() }
+    private fun show(p: Page) { Reporter.step("page ${p.javaClass.simpleName}"); host.removeAllViews(); host.addView(p.view, ViewGroup.LayoutParams(MATCH, MATCH)); p.onShow() }
 
     private fun back() {
         val p = stack.last()

@@ -19,13 +19,21 @@ android {
         applicationId = "com.mina.sammymusic"
         minSdk = 23
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.1.0"
         // -PonlineApi=http://10.0.2.2:8765 points both online sources at a local server, for the emulator.
         val test = project.findProperty("onlineApi") as String?
         buildConfigField("String", "AUDIUS_API", "\"${test ?: "https://api.audius.co"}/v1\"")
         buildConfigField("String", "RADIO_API", "\"${test ?: ""}\"")
     }
+    // Where the app looks for a newer version; -PupdateApi=... for tests.
+    defaultConfig.buildConfigField("String", "UPDATE_API", "\"${project.findProperty("updateApi") ?: "https://api.github.com/repos/fadeboy2000/sammy-player/releases?per_page=100"}\"")
+    // Problem reports (as in SammyTVBOX): the key comes from the GitHub secret LOG_UPLOAD_TOKEN and is only masked, not secret,
+    // in the APK, so it must be limited to the private repository of the reports. Without it nothing is sent.
+    val logKey = (System.getenv("LOG_UPLOAD_TOKEN") ?: "").trim().let { t -> val m = "sammymusic-problem-log"; t.mapIndexed { i, c -> "%02x".format(c.code xor m[i % m.length].code) }.joinToString("") }
+    defaultConfig.buildConfigField("String", "LOG_KEY", "\"$logKey\"")
+    defaultConfig.buildConfigField("String", "LOG_REPO", "\"fadeboy2000/sammymusic-logs\"")
+    defaultConfig.buildConfigField("String", "LOG_API", "\"${project.findProperty("logApi") ?: "https://api.github.com"}\"")
     signingConfigs {
         create("release") {
             storeFile = file("../sammy-release.jks")
@@ -37,7 +45,7 @@ android {
     buildTypes {
         release {
             isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("release")
+            if (keystoreProps.containsKey("storePassword")) signingConfig = signingConfigs.getByName("release")   // unsigned on GitHub
         }
     }
     compileOptions {

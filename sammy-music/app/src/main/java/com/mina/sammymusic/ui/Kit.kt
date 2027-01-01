@@ -66,6 +66,7 @@ object Icons {
     const val FACES = "M12,2a10,10 0 1,0 0,20a10,10 0 1,0 0,-20zM12,8.5a3.5,3.5 0 1,1 0,7a3.5,3.5 0 1,1 0,-7zM12,11a1,1 0 1,0 0,2a1,1 0 1,0 0,-2z"
     const val FOLDER = "M10,4H4c-1.1,0 -2,0.9 -2,2v12c0,1.1 0.9,2 2,2h16c1.1,0 2,-0.9 2,-2V8c0,-1.1 -0.9,-2 -2,-2h-8l-2,-2z"
     const val NOTE = "M12,3v10.55c-0.59,-0.34 -1.27,-0.55 -2,-0.55 -2.21,0 -4,1.79 -4,4s1.79,4 4,4 4,-1.79 4,-4V7h4V3h-6z"
+    const val GEAR = "M19.14,12.94c0.04,-0.3 0.06,-0.61 0.06,-0.94 0,-0.32 -0.02,-0.64 -0.07,-0.94l2.03,-1.58c0.18,-0.14 0.23,-0.41 0.12,-0.61l-1.92,-3.32c-0.12,-0.22 -0.37,-0.29 -0.59,-0.22l-2.39,0.96c-0.5,-0.38 -1.03,-0.7 -1.62,-0.94l-0.36,-2.54c-0.04,-0.24 -0.24,-0.41 -0.48,-0.41h-3.84c-0.24,0 -0.43,0.17 -0.47,0.41l-0.36,2.54c-0.59,0.24 -1.13,0.57 -1.62,0.94l-2.39,-0.96c-0.22,-0.08 -0.47,0 -0.59,0.22L2.74,8.87c-0.12,0.21 -0.08,0.47 0.12,0.61l2.03,1.58c-0.05,0.3 -0.09,0.63 -0.09,0.94s0.02,0.64 0.07,0.94l-2.03,1.58c-0.18,0.14 -0.23,0.41 -0.12,0.61l1.92,3.32c0.12,0.22 0.37,0.29 0.59,0.22l2.39,-0.96c0.5,0.38 1.03,0.7 1.62,0.94l0.36,2.54c0.05,0.24 0.24,0.41 0.48,0.41h3.84c0.24,0 0.44,-0.17 0.47,-0.41l0.36,-2.54c0.59,-0.24 1.13,-0.56 1.62,-0.94l2.39,0.96c0.22,0.08 0.47,0 0.59,-0.22l1.92,-3.32c0.12,-0.22 0.07,-0.47 -0.12,-0.61l-2.01,-1.58zM12,15.6c-1.98,0 -3.6,-1.62 -3.6,-3.6s1.62,-3.6 3.6,-3.6 3.6,1.62 3.6,3.6 -1.62,3.6 -3.6,3.6z"
     const val PLUS = "M19,13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"
 }
 
@@ -148,9 +149,10 @@ open class KeyActivity : androidx.activity.ComponentActivity() {
     }
 }
 
-fun Activity.menu(title: String, items: List<Pair<String, () -> Any>>) {
+fun Activity.menu(title: String, items: List<Pair<String, () -> Any>>, message: String? = null) {
     var d: AlertDialog? = null
     val list = column(label(title, 18, Pal.CREAM, true, 2).apply { setPadding(dp(16), dp(6), dp(16), dp(14)) })
+    if (message != null) list.addView(label(message, 14, Pal.DIM, lines = 14).apply { setLineSpacing(dp(4).toFloat(), 1f); setPadding(dp(16), 0, dp(16), dp(14)) })
     items.forEach { (s, f) -> list.addView(button(s) { d?.dismiss(); f() }.apply { gravity = Gravity.START; background = focusable() }, lp(MATCH, WRAP)) }
     list.setPadding(dp(14), dp(16), dp(14), dp(14))
     list.background = box(Pal.PANEL, dp(18), dp(1), Pal.LINE)
@@ -158,7 +160,7 @@ fun Activity.menu(title: String, items: List<Pair<String, () -> Any>>) {
     d.window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(0))
     d.show()
     d.window?.setLayout(dp(400), WRAP)
-    (if (items.isNotEmpty()) list.getChildAt(1) else null)?.requestFocus()
+    (if (items.isNotEmpty()) list.getChildAt(if (message != null) 2 else 1) else null)?.requestFocus()
 }
 
 fun trackMenu(a: KeyActivity, t: Track, extra: List<Pair<String, () -> Any>> = emptyList()) = a.whenKeyReleased {

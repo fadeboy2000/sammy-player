@@ -26,6 +26,7 @@ import com.google.common.util.concurrent.ListenableFuture
 import com.mina.sammymusic.App
 import com.mina.sammymusic.data.Track
 import com.mina.sammymusic.net.Http
+import com.mina.sammymusic.report.Reporter
 import com.mina.sammymusic.smb.RoutingFactory
 
 /** The one player of the app, with its queue. Main thread only. */
@@ -65,17 +66,20 @@ class Playback(private val app: App) {
         player.addListener(object : Player.Listener {
             override fun onEvents(p: Player, e: Player.Events) = watchers.toList().forEach { it() }
             override fun onIsPlayingChanged(playing: Boolean) {
+                Reporter.step("playing $playing")
                 if (playing) { failures = 0; lastError = null; current?.let(app.history::push) }
                 savePosition(); ticker.removeCallbacks(tick); if (playing) ticker.postDelayed(tick, 10_000)
             }
             override fun onMediaItemTransition(item: MediaItem?, reason: Int) {
                 if (player.isPlaying) current?.let(app.history::push)
-                savePosition()
+                savePosition(); current?.let { Reporter.step("track ${it.source}") }
             }
             override fun onPlayerError(e: PlaybackException) {
                 val t = current
                 lastError = "「${t?.title ?: ""}」無法播放：${explain(e)}"
                 app.say(lastError!!)
+                // 2000-2999: the network, the NAS or the station is not there; nothing to fix in the app
+                if (e.errorCode !in 2000..2999) Reporter.note(com.mina.sammymusic.report.Code.E301, "${e.errorCode}", "${e.errorCodeName} ${t?.source} ${if (t?.source == com.mina.sammymusic.data.Source.NAS) com.mina.sammymusic.smb.Media.ext(t.uri) else t?.uri}\n" + e.stackTraceToString())
                 // Move on past one bad file, but do not run through a whole list when the NAS or the network is gone.
                 if (++failures < 3 && t?.live != true && player.hasNextMediaItem() && player.repeatMode != Player.REPEAT_MODE_ONE) {
                     player.seekToNextMediaItem(); player.prepare()
@@ -125,6 +129,7 @@ class Playback(private val app: App) {
     fun toggle() { if (player.playWhenReady && player.playbackState != Player.STATE_IDLE && player.playbackState != Player.STATE_ENDED) player.pause() else go() }
 
     fun go() {
+        Reporter.step("go, state ${player.playbackState}")
         if (player.currentMediaItem == null) return
         connect()
         if (player.playbackState == Player.STATE_ENDED) player.seekToDefaultPosition()

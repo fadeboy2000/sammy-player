@@ -109,6 +109,12 @@ class SettingsStore(ctx: Context) {
     var queuePos: Long get() = sp.getLong("queuePos", 0); set(v) = sp.edit().putLong("queuePos", v).apply()
     var playerHintShown: Boolean get() = sp.getBoolean("playerHint", false); set(v) = sp.edit().putBoolean("playerHint", v).apply()
 
+    var autoUpdate: Boolean get() = sp.getBoolean("autoUpdate", true); set(v) = sp.edit().putBoolean("autoUpdate", v).apply()
+    var skipVersion: String get() = sp.getString("skipVersion", "")!!; set(v) = sp.edit().putString("skipVersion", v).apply()
+    /** Draw the player without the graphics chip; turned on by itself after the app got stuck in it. */
+    var lightDraw: Boolean get() = sp.getBoolean("lightDraw", false); set(v) { sp.edit().putBoolean("lightDraw", v).commit() }
+    var autoReport: Boolean get() = sp.getBoolean("autoReport", true); set(v) = sp.edit().putBoolean("autoReport", v).apply()
+
     /** The NAS folders the library is made from: "<server id>/<share/path>" */
     var roots: List<String>
         get() = sp.getString("roots", "")!!.split('\n').filter { it.isNotEmpty() }
