@@ -17,6 +17,21 @@ class DataTest {
         }
     }
 
+    private fun src(b: ByteArray) = object : ByteSource { override val size = b.size.toLong(); override fun read(pos: Long, len: Int) = if (pos >= size) ByteArray(0) else b.copyOfRange(pos.toInt(), minOf(size, pos + len).toInt()) }
+
+    @Test fun whatFilesReallyAre() {
+        val mp3 = File("src/test/resources/a.mp3").readBytes()
+        assertEquals("mpeg", FileKind.of(src(mp3)).code)
+        for ((n, k) in listOf("a.flac" to "flac", "a.ogg" to "ogg", "a.wav" to "wav")) assertEquals(k, FileKind.of(src(File("src/test/resources/$n"))).code)
+        assertEquals("empty", FileKind.of(src(ByteArray(0))).code); assertEquals("zeros", FileKind.of(src(ByteArray(9000))).code)
+        assertEquals("WMA 格式", FileKind.of(src(byteArrayOf(0x30, 0x26, 0xB2.toByte(), 0x75) + ByteArray(50))).label)
+        assertTrue(FileKind.of(src(ByteArray(50) { (it * 7 + 1).toByte() })).code.startsWith("unknown"))
+        val tag = 10 + ((mp3[6].toInt() shl 21) or (mp3[7].toInt() shl 14) or (mp3[8].toInt() shl 7) or mp3[9].toInt())
+        val padded = mp3.copyOf(tag) + ByteArray(70_000) + mp3.copyOfRange(tag, mp3.size)
+        assertEquals(tag + 70_000L, FileKind.mpegStart(src(padded)))
+        assertEquals(-1L, FileKind.mpegStart(src(java.util.Random(1).let { r -> ByteArray(500_000).also(r::nextBytes) })))
+    }
+
     @Test fun tagsOfEveryFormat() {
         // made by tools/make_test_audio.py: 3 seconds each, same tags and cover
         for (name in listOf("a.mp3", "a.flac", "a.m4a", "a.ogg", "a.opus", "a.wav")) {

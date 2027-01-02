@@ -14,6 +14,19 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 17 }
+      # The key ends up in a public APK: it must be able to write the reports, and nothing else.
+      - name: Check the key for problem reports
+        working-directory: .
+        env:
+          T: ${{ secrets.LOG_UPLOAD_TOKEN }}
+        run: |
+          [ -n "$T" ] || { echo "::warning::LOG_UPLOAD_TOKEN is not set; reports stay on the device"; exit 0; }
+          api() { curl -s -o /dev/null -w '%{http_code}' -X "$1" -H "Authorization: Bearer $T" -H 'Accept: application/vnd.github+json' "https://api.github.com/repos/fadeboy2000/$2" -d "$3"; }
+          w=$(api PUT sammymusic-logs/contents/setup-check.txt '{"message":"The key works","content":"b2sK"}')
+          o=$(api POST sammy-player/git/blobs '{"content":"x","encoding":"utf-8"}')   # a loose blob: leaves no trace in the repository
+          echo "reports: $w (201 or 422 = can write), this repository: $o (must not be 201)"
+          case "$w" in 201|422) ;; *) echo "::error::the key cannot write to sammymusic-logs"; exit 1;; esac
+          [ "$o" != 201 ] || { echo "::error::the key can also write to sammy-player"; exit 1; }
       - run: ./gradlew testReleaseUnitTest assembleRelease --no-daemon
         env:
           LOG_UPLOAD_TOKEN: ${{ secrets.LOG_UPLOAD_TOKEN }}

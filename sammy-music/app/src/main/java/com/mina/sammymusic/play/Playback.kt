@@ -9,6 +9,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.Tracks
 import androidx.media3.common.audio.AudioProcessor
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultHttpDataSource
@@ -24,15 +25,26 @@ import androidx.media3.session.MediaSessionService
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
 import com.mina.sammymusic.App
+import com.mina.sammymusic.data.FileKind
+import com.mina.sammymusic.data.SmbBytes
+import com.mina.sammymusic.data.Source
 import com.mina.sammymusic.data.Track
 import com.mina.sammymusic.net.Http
+import com.mina.sammymusic.report.Code
 import com.mina.sammymusic.report.Reporter
+import com.mina.sammymusic.smb.Media
 import com.mina.sammymusic.smb.RoutingFactory
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** The one player of the app, with its queue. Main thread only. */
 @UnstableApi
 class Playback(private val app: App) {
     val spectrum = Spectrum()
+
+    /** NAS files whose sound begins later than the player looks for it, found out by [examine]. */
+    private val starts = HashMap<String, Long>()
 
     val player: ExoPlayer = ExoPlayer.Builder(app, object : DefaultRenderersFactory(app) {
         override fun buildAudioSink(c: Context, float: Boolean, params: Boolean): AudioSink =
@@ -75,19 +87,55 @@ class Playback(private val app: App) {
                 savePosition(); current?.let { Reporter.step("track ${it.source}") }
             }
             override fun onPlayerError(e: PlaybackException) {
-                val t = current
-                lastError = "「${t?.title ?: ""}」無法播放：${explain(e)}"
-                app.say(lastError!!)
-                // 2000-2999: the network, the NAS or the station is not there; nothing to fix in the app
-                if (e.errorCode !in 2000..2999) Reporter.note(com.mina.sammymusic.report.Code.E301, "${e.errorCode}", "${e.errorCodeName} ${t?.source} ${if (t?.source == com.mina.sammymusic.data.Source.NAS) com.mina.sammymusic.smb.Media.ext(t.uri) else t?.uri}\n" + e.stackTraceToString())
-                // Move on past one bad file, but do not run through a whole list when the NAS or the network is gone.
-                if (++failures < 3 && t?.live != true && player.hasNextMediaItem() && player.repeatMode != Player.REPEAT_MODE_ONE) {
-                    player.seekToNextMediaItem(); player.prepare()
-                }
+                val t = current ?: return
+                // 2000-2999: the network, the NAS or the station is not there; nothing is wrong with the file
+                if (t.source == Source.NAS && e.errorCode !in 2000..2999) examine(t, e) else failed(t, explain(e), e, "")
+            }
+            /** A file without a decoder does not fail: the clock runs, but there is no sound. */
+            override fun onTracksChanged(tracks: Tracks) {
+                val t = current ?: return
+                if (!tracks.containsType(C.TRACK_TYPE_AUDIO) || tracks.isTypeSupported(C.TRACK_TYPE_AUDIO)) return
+                val f = tracks.groups.first { it.type == C.TRACK_TYPE_AUDIO }.getTrackFormat(0).sampleMimeType ?: ""
+                player.stop()
+                failed(t, "這台裝置沒有 ${f.substringAfter('/').uppercase()} 的解碼器", null, "no decoder for $f")
             }
         })
         val q = app.queue.all()
         if (q.isNotEmpty()) player.setMediaItems(q.map(::item), app.settings.queueIndex.coerceIn(q.indices), if (q[app.settings.queueIndex.coerceIn(q.indices)].live) 0 else app.settings.queuePos)
+    }
+
+    /** Looks into the file that could not be played: some can be played after all, and for the others the reason can be told. */
+    private fun examine(t: Track, e: PlaybackException) { app.scope.launch {
+        val (kind, start) = withContext(Dispatchers.IO) {
+            try {
+                val (sid, path) = Track.parseSmb(t.uri)!!
+                app.smb.openFile(app.smb.server(sid), path).use { f ->
+                    val src = SmbBytes(f, f.fileInformation.standardInformation.endOfFile)
+                    val k = FileKind.of(src)
+                    k to if (e.errorCode in 3000..3999 && t.uri !in starts && (k.code == "mpeg" || k.code == "zeros" || k.code.startsWith("unknown"))) FileKind.mpegStart(src) else -1L
+                }
+            } catch (x: Exception) { null to -1L }
+        }
+        if (current?.uri != t.uri || player.playerError == null) return@launch   // the user has moved on
+        if (start > 0) {
+            Reporter.step("sound begins at $start")
+            starts[t.uri] = start
+            val i = player.currentMediaItemIndex
+            player.replaceMediaItem(i, item(t)); player.seekTo(i, 0); player.prepare(); player.play()
+        } else failed(t, kind?.label?.let { if (it.endsWith("格式")) "實際上是 $it，這個 App 不支援" else it } ?: explain(e), e, "file: ${kind?.code}")
+    } }
+
+    private fun failed(t: Track, why: String, e: PlaybackException?, facts: String) {
+        val nas = t.source == Source.NAS
+        lastError = "「${t.title}」${if (nas) "（${Media.ext(t.uri).uppercase()}）" else ""}無法播放：$why"
+        app.say(lastError!!)
+        if (e == null || e.errorCode !in 2000..2999) Reporter.note(Code.E301, "${e?.errorCode}|${facts.take(20)}",
+            "${e?.errorCodeName ?: "NO_DECODER"} ${t.source} ${if (nas) Media.ext(t.uri) else t.uri}\n$facts\n${e?.stackTraceToString() ?: ""}", onScreen = false)
+        // Move on past bad files, but do not run through a whole list when the NAS or the network is gone.
+        val limit = if (e != null && e.errorCode in 2000..2999) 3 else 5
+        if (++failures < limit && !t.live && player.hasNextMediaItem() && player.repeatMode != Player.REPEAT_MODE_ONE && player.mediaItemCount > failures) {
+            player.seekToNextMediaItem(); player.prepare(); player.play()
+        }
     }
 
     private fun explain(e: PlaybackException): String = when (e.errorCode) {
@@ -100,7 +148,7 @@ class Playback(private val app: App) {
 
     private fun item(t: Track): MediaItem {
         // '#' and '?' are legal in file names but would be cut off as parts of an address
-        val uri = if (t.uri.startsWith("smb://")) Uri.parse("smb://" + Uri.encode(t.uri.substring(6), "/")) else Uri.parse(t.uri)
+        val uri = if (t.uri.startsWith("smb://")) Uri.parse("smb://" + Uri.encode(t.uri.substring(6), "/")).buildUpon().fragment(starts[t.uri]?.toString()).build() else Uri.parse(t.uri)
         return MediaItem.Builder().setMediaId(t.uri).setUri(uri).setTag(t)
             .setMediaMetadata(MediaMetadata.Builder().setTitle(t.title).setArtist(t.artist).setAlbumTitle(t.album).build()).build()
     }

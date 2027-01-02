@@ -23,11 +23,13 @@ class SmbDataSource(private val smb: SmbManager) : BaseDataSource(true) {
     override fun open(spec: DataSpec): Long {
         uri = spec.uri
         transferInitializing(spec)
-        val (sid, path) = Track.parseSmb(Uri.decode(spec.uri.toString())) ?: throw IOException("bad address")
+        val (sid, path) = Track.parseSmb(Uri.decode(spec.uri.buildUpon().fragment(null).build().toString())) ?: throw IOException("bad address")
         val f = io { smb.openFile(smb.server(sid), path) }
         file = f
+        // "#123": the sound begins 123 bytes into the file, see FileKind.mpegStart
+        val skip = spec.uri.fragment?.toLongOrNull() ?: 0
         val size = io { f.fileInformation.standardInformation.endOfFile }
-        pos = spec.position
+        pos = spec.position + skip
         if (pos > size) throw androidx.media3.datasource.DataSourceException(androidx.media3.common.PlaybackException.ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE)
         left = if (spec.length == C.LENGTH_UNSET.toLong()) size - pos else minOf(spec.length, size - pos)
         bufAt = 0; bufLen = 0

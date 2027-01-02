@@ -28,7 +28,7 @@ enum class Code(val severe: Boolean, val label: String) {
     E104(true, "原生崩潰"),
     E105(true, "記憶體不足被系統關掉"),
     E106(true, "畫面卡住"),
-    E301(false, "歌曲無法播放"),
+    E301(true, "歌曲無法播放"),
     E501(false, "檢查更新或下載安裝檔失敗"),
 }
 
@@ -118,7 +118,7 @@ object Reporter {
     fun step(s: String) = synchronized(steps) { steps += SimpleDateFormat("HH:mm:ss", Locale.US).format(Date()) + " " + s; while (steps.size > 60) steps.removeFirst() }
 
     /** Trouble the app survived. */
-    fun note(code: Code, sign: String, text: String) { step("$code"); app.scope.launch(Dispatchers.IO) { runCatching { write(code, sign, text); Upload.soon() } } }
+    fun note(code: Code, sign: String, text: String, onScreen: Boolean = true) { step("$code"); app.scope.launch(Dispatchers.IO) { runCatching { write(code, sign, text, onScreen); Upload.soon() } } }
 
     /** At the start of the app. */
     fun start() { app.scope.launch(Dispatchers.IO) {
