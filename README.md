@@ -48,5 +48,7 @@ VLC 靠 fontconfig 找字型；`SubFonts.setup()` 讓它只看 App 自己的資�
 
 libVLC 3 在顯示影像的執行緒上畫字幕，而且以影片的尺寸畫：4K 影片每換一句字幕，影像都要等它畫完，超過一格的時間（24 格影片是 42 毫秒）就會停格、掉格。所以 `PlayerActivity.vlcOptions()` 關掉字幕陰影；加任何會讓字幕多畫一層的效果（陰影、背景、粗外框、合成粗體）之前，先想到這件事。
 
+v1.9.3 起，純文字字幕不再交給 VLC：外掛的 SRT/VTT 檔由 `subs/Cues.kt` 讀取，MKV 內嵌的文字軌由 `subs/MkvSubs.kt` 從 `StreamServer` 送往 VLC 的資料裡順便取出，都由 `ui/SubtitleView.kt` 畫在 App 自己的視窗上，影像不用等。這時 VLC 的字幕軌是關的，所以讀寫目前字幕要用 `PlayerActivity` 的 `spu()`／`selectSpu()`，不要直接用 `spuTrack`。ASS 特效字幕、圖片字幕（PGS 等）、MP4 內嵌字幕仍由 VLC 畫。「播放資訊」會顯示目前是誰畫的。
+
 - 播放中「更多 → 播放資訊」顯示影片格數、電視更新率、已顯示與掉格數。掉格數會增加，是盒子來不及；沒增加但平移鏡頭仍抖，是更新率不合（24 格放在 60Hz）。
 - 「電視更新率跟隨影片」（預設關）由 `ui/FrameRate.kt` 挑選顯示模式。

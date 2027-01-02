@@ -7,6 +7,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.view.Display
 import android.view.Gravity
 import android.view.KeyEvent
@@ -34,7 +35,10 @@ import com.mina.sammyplayer.data.SmbEntry
 import com.mina.sammyplayer.data.SubPref
 import com.mina.sammyplayer.data.TrackPref
 import com.mina.sammyplayer.smb.Media
+import com.mina.sammyplayer.subs.CueList
+import com.mina.sammyplayer.subs.CueParser
 import com.mina.sammyplayer.subs.OpenSubtitles
+import com.mina.sammyplayer.subs.PlayClock
 import com.mina.sammyplayer.subs.SubFonts
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -89,6 +93,22 @@ class PlayerActivity : ThemedActivity() {
     private val extSubs = HashMap<Int, String>()
     private val pendingSubs = ArrayDeque<String>()
     private var ownTracksKnown = false
+
+    // Plain text subtitles are drawn by the app (SubtitleView), so that the picture does not wait for them. Their
+    // track is then off in VLC, and [ownSpu] is the one on screen: read and change it with spu() and selectSpu().
+    private lateinit var subView: SubtitleView
+    private var ownSpu = -1
+    private var ownCues: CueList? = null
+    private val fileCues = HashMap<String, CueList>()   // subtitle files read so far, by url
+    private val clock = PlayClock()
+    private var spuChangedAt = 0L
+    private val subTick = object : Runnable {
+        override fun run() {
+            val t = clock.position(SystemClock.uptimeMillis())
+            subView.show(ownCues?.takeIf { t >= 0 }?.at(t - subDelayMs) ?: emptyList())
+            h.postDelayed(this, 30)
+        }
+    }
 
     // Audio and subtitle choices made in one episode are remembered for its folder and used for the others.
     private var folderPref: FolderPref? = null
@@ -190,6 +210,7 @@ class PlayerActivity : ThemedActivity() {
         btnPlay = findViewById(R.id.btnPlay)
         coverBox = findViewById(R.id.coverBox)
         subLine = findViewById(R.id.subLine)
+        subView = findViewById(R.id.subs)
 
         server = app.servers.get(intent.getStringExtra(EXTRA_SERVER) ?: "") ?: run { finish(); return }
         val path = intent.getStringExtra(EXTRA_PATH) ?: run { finish(); return }
@@ -264,6 +285,58 @@ class PlayerActivity : ThemedActivity() {
         p.setEventListener { ev -> onPlayerEvent(ev) }
         libVLC = lib; mp = p
         applyScale()
+        val font = app.settings.subFont; val weight = app.settings.subWeight
+        lifecycleScope.launch { subView.setFace(withContext(Dispatchers.IO) { SubFonts.typeface(this@PlayerActivity, font, weight) }) }
+        placeSubtitles()
+    }
+
+    // ---------------------------------------------------------------- text subtitles drawn by the app
+
+    /** The subtitle track on screen, whoever draws it; -1: none. */
+    private fun spu(): Int = if (ownSpu != -1) ownSpu else mp?.spuTrack ?: -1
+
+    private fun selectSpu(id: Int) {
+        val p = mp ?: return
+        ownCues = if (id == -1) null else cuesOf(id)
+        ownSpu = if (ownCues != null) id else -1
+        spuChangedAt = SystemClock.uptimeMillis()
+        val vlc = if (ownCues != null) -1 else id
+        if (p.spuTrack != vlc) p.setSpuTrack(vlc)
+    }
+
+    /** The subtitles of a track the app can draw; null: VLC draws it (styled, pictures, not read yet). */
+    private fun cuesOf(id: Int): CueList? {
+        extSubs[id]?.let { return fileCues[it] }
+        val e = current ?: return null
+        val own = embeddedSubs()
+        val i = own.indexOfFirst { it.id == id }
+        return if (i < 0) null else app.stream.mkvSubs(server.id, e.path)?.cues(i, own.size)
+    }
+
+    /** VLC turns tracks on by itself (the file's default one, a file just added): take over the ones the app can draw. */
+    private fun adoptSpu() {
+        if (SystemClock.uptimeMillis() - spuChangedAt < 1500) return   // VLC may still name the track from before
+        val s = mp?.spuTrack ?: return
+        if (s != -1 && cuesOf(s) != null) selectSpu(s)
+    }
+
+    private fun readSubFile(url: String) {
+        fileCues.remove(url)
+        if (!CueParser.canRead(subFileName(url))) return
+        val smbPath = folderSubs.firstOrNull { app.stream.url(server.id, it.path) == url }?.path
+        val encoding = app.settings.subEncoding
+        lifecycleScope.launch {
+            val cues = withContext(Dispatchers.IO) {
+                runCatching {
+                    val bytes = if (smbPath != null) app.smb.openFile(server, smbPath).use { f -> f.inputStream.use { it.readBytes() } }
+                        else File(Uri.parse(url).path!!).readBytes()
+                    CueParser.parse(CueParser.decode(bytes, encoding))
+                }.getOrNull()
+            }
+            if (cues.isNullOrEmpty() || url !in externalSubs) return@launch   // not what its name says: VLC tries it
+            fileCues[url] = CueList(cues)
+            adoptSpu()
+        }
     }
 
     private fun releasePlayer() {
@@ -287,7 +360,7 @@ class PlayerActivity : ThemedActivity() {
     private fun trackState(): TrackState? {
         val p = mp ?: return null
         if (!ownTracksKnown) return null
-        val spu = p.spuTrack
+        val spu = spu()
         return TrackState(p.audioTrack, spu, extSubs[spu])
     }
 
@@ -336,6 +409,7 @@ class PlayerActivity : ThemedActivity() {
         gaveUp = false
         loading.visibility = View.VISIBLE
         tracksChecked = false; endHandled = false; length = 0
+        ownSpu = -1; ownCues = null; spuChangedAt = 0; clock.reset(); subView.show(emptyList())
         externalSubs.clear(); extSubs.clear(); pendingSubs.clear(); ownTracksKnown = false
         tracksReady = false; choiceUntil = 0; restoreTracks = restore
         lastTimeSeen = -1; playedMs = 0; playStartedAt = System.currentTimeMillis()
@@ -380,6 +454,7 @@ class PlayerActivity : ThemedActivity() {
         mp?.addSlave(IMedia.Slave.Type.Subtitle, Uri.parse(url), select)
         externalSubs += url
         pendingSubs += url
+        readSubFile(url)
     }
 
     /** A folder file's url, or a downloaded "1733123456789_Movie.zh.srt" -> the file's name. */
@@ -392,6 +467,7 @@ class PlayerActivity : ThemedActivity() {
         when (ev.type) {
             MediaPlayer.Event.Playing -> {
                 ownTracksKnown = true
+                adoptSpu()
                 endHandled = false   // e.g. play pressed again after it gave up
                 loading.visibility = View.GONE
                 btnPlay.setImageResource(R.drawable.ic_pause)
@@ -402,11 +478,12 @@ class PlayerActivity : ThemedActivity() {
                 }
                 scheduleHide()
             }
-            MediaPlayer.Event.Paused -> { btnPlay.setImageResource(R.drawable.ic_play); saveProgress() }
+            MediaPlayer.Event.Paused -> { clock.pause(SystemClock.uptimeMillis()); btnPlay.setImageResource(R.drawable.ic_play); saveProgress() }
             MediaPlayer.Event.Buffering -> loading.visibility = if (ev.buffering < 100f) View.VISIBLE else View.GONE
             MediaPlayer.Event.LengthChanged -> { length = ev.lengthChanged; timeTotal.text = fmtTime(length) }
             MediaPlayer.Event.TimeChanged -> {
                 val t = ev.timeChanged
+                if (p.isPlaying) clock.report(t, SystemClock.uptimeMillis(), rate) else { clock.report(t, SystemClock.uptimeMillis(), rate); clock.pause(SystemClock.uptimeMillis()) }
                 if (lastTimeSeen >= 0 && t - lastTimeSeen in 1L..4999L) playedMs += t - lastTimeSeen
                 lastTimeSeen = t
                 if (playedMs > 30_000) retriedAfterError = false   // playing fine again: a later failure gets its retry
@@ -414,7 +491,7 @@ class PlayerActivity : ThemedActivity() {
                 if (pendingSeek == null && !userDragging) updateTime(ev.timeChanged)
                 val now = System.currentTimeMillis()
                 if (now - lastSave > 5000) { lastSave = now; saveProgress() }
-                if (tracksReady && now - lastStateAt > 1000) { lastStateAt = now; lastState = trackState() }
+                if (tracksReady && now - lastStateAt > 1000) { lastStateAt = now; adoptSpu(); lastState = trackState() }
             }
             MediaPlayer.Event.ESAdded -> {
                 if (ev.esChangedType == IMedia.Track.Type.Text && ownTracksKnown && pendingSubs.isNotEmpty())
@@ -459,15 +536,15 @@ class PlayerActivity : ThemedActivity() {
     /** Without a remembered choice: the best-named subtitle file is on already, else a Chinese track if none is. */
     private fun pickDefaultSubtitle() {
         val p = mp ?: return
-        if (p.spuTrack != -1 || externalSubs.isNotEmpty()) return
-        chineseTrack()?.let { p.setSpuTrack(it) }
+        if (spu() != -1 || externalSubs.isNotEmpty()) return
+        chineseTrack()?.let { selectSpu(it) }
     }
 
     /** The subtitle a file gets when the folder's choice does not exist in it; null: leave it as it is. */
     private fun defaultSubtitle(): Int? {
         val p = mp ?: return null
         externalSubs.firstOrNull()?.let { return subTrackOf(it) }   // null while it is still loading
-        return if (p.spuTrack == -1) chineseTrack() else null
+        return if (spu() == -1) chineseTrack() else null
     }
 
     /** Puts back the tracks of a file played again, or makes the folder's remembered choice, or the default one. */
@@ -476,7 +553,7 @@ class PlayerActivity : ThemedActivity() {
         restoreTracks?.let { r ->
             if (r.audio >= 0 && r.audio != p.audioTrack && audioTracks().any { it.id == r.audio }) p.setAudioTrack(r.audio)
             val spu = if (r.spuUrl != null) subTrackOf(r.spuUrl) else r.spu
-            if (spu != null && spu != p.spuTrack) p.setSpuTrack(spu)
+            if (spu != null && spu != spu()) selectSpu(spu)
             return
         }
         val pref = folderPref
@@ -501,7 +578,7 @@ class PlayerActivity : ThemedActivity() {
                     ?.let { t -> label = "💬 " + trackLabel(t.name, t.id, "字幕"); t.id } ?: defaultSubtitle()
                 else -> null
             }
-            if (spu != null && spu != p.spuTrack) p.setSpuTrack(spu)
+            if (spu != null && spu != spu()) selectSpu(spu)
             when (subSource) {
                 SUB_FOLDER -> label?.let { applied += it }
                 SUB_NAMED -> namedLabel = label
@@ -669,6 +746,10 @@ class PlayerActivity : ThemedActivity() {
             val subBottom = a[1] - rr[1] - sv.translationY + sv.height
             lift = maxOf(lift, (subBottom - barTop).coerceIn(0f, root.height / 3f))
         }
+        r?.let {
+            val rel = intArrayOf(20, 16, 12, 9).getOrElse(app.settings.subSize) { 16 }
+            subView.place(it.height() / rel, ownSubGap(it) + lift, it.top + it.height() * SUB_MARGIN / 1000f, c != null && c.on && c.color == CoverPref.WHITE)
+        }
         if (sv.translationY != -lift) sv.animate().translationY(-lift).setDuration(150).start()
     }
 
@@ -761,6 +842,7 @@ class PlayerActivity : ThemedActivity() {
             "電視　" + (currentMode()?.let { "${it.physicalWidth}×${it.physicalHeight}　%.2f Hz".format(it.refreshRate) } ?: "—"),
         )
         if (st != null) lines += listOf("已顯示　${st.displayedPictures} 格", "掉格　　${st.lostPictures} 格")
+        lines += "字幕　　" + when { ownSpu != -1 -> "App 繪製"; p.spuTrack != -1 -> "VLC 繪製"; else -> "無" }
         lines += "硬體解碼　" + if (app.settings.hwDecode) "開" else "關"
         info?.text = lines.joinToString("\n")
     }
@@ -1054,10 +1136,10 @@ class PlayerActivity : ThemedActivity() {
         val p = mp ?: return
         h.removeCallbacks(hideRunnable)
         val tracks = (p.spuTracks ?: emptyArray()).filter { it.id != -1 }
-        val cur = p.spuTrack
+        val cur = spu()
         val labels = ArrayList<String>()
         val actions = ArrayList<() -> Unit>()
-        labels += "🚫 關閉字幕"; actions += { p.setSpuTrack(-1); rememberSub(SubPref(SubPref.OFF), "✔ 已記住，這個資料夾都不顯示字幕") }
+        labels += "🚫 關閉字幕"; actions += { selectSpu(-1); rememberSub(SubPref(SubPref.OFF), "✔ 已記住，這個資料夾都不顯示字幕") }
         var checked = if (cur == -1) 0 else -1
         val embedded = tracks.filter { it.id !in extSubs }
         tracks.forEach { t ->
@@ -1068,7 +1150,7 @@ class PlayerActivity : ThemedActivity() {
             val label = trackLabel(t.name, t.id, "字幕")
             labels += if (file != null) "📄 外掛字幕：$file" else "💬 $label"
             actions += {
-                p.setSpuTrack(t.id)
+                selectSpu(t.id)
                 if (url != null) rememberSubFile(url)
                 else rememberSub(SubPref(SubPref.EMBEDDED, TrackPref(t.name, langOf(t.name), embedded.indexOf(t))), "✔ 已記住，這個資料夾都用 💬 $label")
             }
@@ -1088,7 +1170,7 @@ class PlayerActivity : ThemedActivity() {
         pickList("選擇字幕檔", sorted.map { it.name }) { i ->
             val url = app.stream.url(server.id, sorted[i].path)
             val loaded = subTrackOf(url)
-            if (loaded != null) mp?.setSpuTrack(loaded) else addSub(url, true)
+            if (loaded != null) selectSpu(loaded) else addSub(url, true)
             rememberSubFile(url)
         }
     }
@@ -1233,6 +1315,7 @@ class PlayerActivity : ThemedActivity() {
     override fun onStart() {
         super.onStart()
         h.removeCallbacks(nasWatch); h.post(nasWatch)
+        h.removeCallbacks(subTick); h.post(subTick)
     }
 
     override fun onPause() {
@@ -1243,7 +1326,7 @@ class PlayerActivity : ThemedActivity() {
 
     override fun onStop() {
         super.onStop()
-        h.removeCallbacks(nasWatch)
+        h.removeCallbacks(nasWatch); h.removeCallbacks(subTick)
         endRateSwitch(resume = false)
         mp?.let { if (it.isPlaying) it.pause() }
     }

@@ -31,8 +31,8 @@ android {
         applicationId = "com.mina.sammyplayer"
         minSdk = 23
         targetSdk = 34
-        versionCode = 16
-        versionName = "1.9.2"
+        versionCode = 17
+        versionName = "1.9.3"
         ndk { abiFilters += listOf("armeabi-v7a", "arm64-v8a") }
         // Where the app looks for a newer version (the repository's latest GitHub release); -PupdateApi=... for tests.
         buildConfigField("String", "UPDATE_API", "\"${(project.findProperty("updateApi") as String?) ?: "https://api.github.com/repos/fadeboy2000/sammy-player/releases/latest"}\"")
