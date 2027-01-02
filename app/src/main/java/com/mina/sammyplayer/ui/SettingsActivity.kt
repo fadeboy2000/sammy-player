@@ -61,6 +61,7 @@ class SettingsActivity : ThemedActivity() {
         row({ "🔁 播完自動播放同資料夾下一個：${if (s.autoNext) "開" else "關"}" }) { s.autoNext = !s.autoNext }
         row({ "▶ 從資料夾點影片時，直接接續上次進度（不詢問）：${if (s.autoResume) "開" else "關"}" }) { s.autoResume = !s.autoResume }
         row({ "🧩 硬體解碼：${if (s.hwDecode) "開（建議）" else "關（遇到花屏/黑畫面再關）"}" }) { s.hwDecode = !s.hwDecode }
+        row({ "🎞 電視更新率跟隨影片：${if (s.matchRate) "開（開播時畫面會黑一下）" else "關"}" }) { s.matchRate = !s.matchRate }
         row({ "🔤 字幕大小：${arrayOf("小", "標準", "大", "特大")[s.subSize.coerceIn(0, 3)]}" }) { s.subSize = (s.subSize + 1) % 4 }
         val encs = listOf("" to "自動", "UTF-8" to "UTF-8", "Big5" to "繁體 Big5", "GB18030" to "簡體 GBK")
         row({ "🈶 字幕編碼：${encs.firstOrNull { it.first == s.subEncoding }?.second ?: s.subEncoding}" }) {

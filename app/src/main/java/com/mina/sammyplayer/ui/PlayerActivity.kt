@@ -2,10 +2,12 @@ package com.mina.sammyplayer.ui
 
 import android.graphics.Color
 import android.graphics.RectF
+import android.hardware.display.DisplayManager
 import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.view.Display
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.SurfaceView
@@ -126,6 +128,21 @@ class PlayerActivity : ThemedActivity() {
     private val hideOsdRunnable = Runnable {
         if (adjusting != ADJ_NONE) showAdjustHint() else { osd.visibility = View.GONE; miniProgress.visibility = View.GONE }
     }
+    private var info: TextView? = null              // "播放資訊", while it is on
+    private val infoRunnable = object : Runnable { override fun run() { updateInfo(); h.postDelayed(this, 1000) } }
+
+    // The TV's refresh rate follows the video's frame rate (a setting). The picture waits while the TV switches.
+    private var videoFps = 0f
+    private var switchingRate = false
+    private val displays by lazy { getSystemService(DisplayManager::class.java) }
+    private val rateSwitched = Runnable { endRateSwitch() }
+    private val displayListener = object : DisplayManager.DisplayListener {
+        override fun onDisplayAdded(id: Int) {}
+        override fun onDisplayRemoved(id: Int) {}
+        override fun onDisplayChanged(id: Int) {
+            if (switchingRate) { h.removeCallbacks(rateSwitched); h.postDelayed(rateSwitched, 1500) }   // the TV needs a moment to show a picture again
+        }
+    }
     private val applySeekRunnable = Runnable { applySeek() }
 
     /** While the NAS keeps the player waiting (its disks spinning up), say so instead of showing a black screen. */
@@ -218,14 +235,18 @@ class PlayerActivity : ThemedActivity() {
             "--freetype-background-opacity=0",
             "--freetype-rel-fontsize=" + intArrayOf(20, 16, 12, 9).getOrElse(s.subSize) { 16 },
             "--no-sub-autodetect-file",
+            // VLC draws subtitles on the thread that shows the frames, at the video's own size. For a 4K video a
+            // line took longer than a frame lasts, and the picture froze whenever a new subtitle came up. The
+            // shadow is about a third of that work; the outline keeps the text readable without it.
+            "--freetype-shadow-opacity=0",
         )
         if (s.subEncoding.isNotBlank()) opts += "--subsdec-encoding=" + s.subEncoding
         cover?.takeIf { it.on }?.let { c ->
             // The box lies between the picture and the subtitle layer. Keep subtitles on that layer when a file is
             // decoded in software too: the OpenGL output would paint them into the picture, under the box.
             opts += "--vout=android_display,gles2"
-            // on white: black text with a white edge and no shadow (it smudged the letters)
-            if (c.color == CoverPref.WHITE) opts += listOf("--freetype-color=0", "--freetype-outline-color=16777215", "--freetype-shadow-opacity=0")
+            // on white: black text with a white edge
+            if (c.color == CoverPref.WHITE) opts += listOf("--freetype-color=0", "--freetype-outline-color=16777215")
         }
         return opts
     }
@@ -318,7 +339,7 @@ class PlayerActivity : ThemedActivity() {
             pickedAudio = false; pickedSub = false; announced.clear(); retriedAfterError = false; lastState = null
             folderPref = app.folderPrefs.get(server.id, folder)
             fileSub = current?.let { app.filePrefs.sub(server.id, it.path) }
-            videoW = 0; videoH = 0; placeCover()
+            videoW = 0; videoH = 0; videoFps = 0f; placeCover()
         }
         currentUrl = url; currentStart = startMs
         val m = VlcMedia(lib, Uri.parse(url))
@@ -653,6 +674,60 @@ class PlayerActivity : ThemedActivity() {
         if (t.width <= 0 || t.height <= 0) return
         videoW = t.width; videoH = t.height
         videoSar = if (t.sarNum > 0 && t.sarDen > 0) t.sarNum.toFloat() / t.sarDen else 1f
+        val fps = if (t.frameRateNum > 0 && t.frameRateDen > 0) t.frameRateNum.toFloat() / t.frameRateDen else 0f
+        if (fps != videoFps || fps == 0f) { videoFps = fps; matchRefreshRate() }
+    }
+
+    private fun currentMode() = videoLayout.display?.mode
+
+    private fun matchRefreshRate() {
+        if (!app.settings.matchRate) return
+        val d = videoLayout.display ?: return
+        fun conv(m: Display.Mode) = FrameRate.Mode(m.modeId, m.physicalWidth, m.physicalHeight, m.refreshRate)
+        val asked = window.attributes.preferredDisplayModeId
+        val cur = conv(d.mode)
+        val to = FrameRate.pick(videoFps, cur, d.supportedModes.map { conv(it) })?.id
+            ?: if (asked != 0 && !FrameRate.fits(videoFps, cur.hz)) 0 else return   // the rate of the episode before does not suit this one
+        if (asked == to) return   // asked for already; the system did not do it
+        val wasSwitching = switchingRate
+        switchingRate = true
+        if (!wasSwitching) { displays.registerDisplayListener(displayListener, h); mp?.pause() }
+        window.attributes = window.attributes.apply { preferredDisplayModeId = to }
+        h.removeCallbacks(rateSwitched); h.postDelayed(rateSwitched, 4000)   // in case the TV never says it switched
+    }
+
+    private fun endRateSwitch(resume: Boolean = true) {
+        if (!switchingRate) return
+        switchingRate = false
+        h.removeCallbacks(rateSwitched)
+        displays.unregisterDisplayListener(displayListener)
+        if (resume) mp?.play()
+    }
+
+    private fun toggleInfo() {
+        info?.let { h.removeCallbacks(infoRunnable); (it.parent as ViewGroup).removeView(it); info = null; return }
+        val v = TextView(this).apply {
+            setTextColor(Color.WHITE); setBackgroundColor(0xB0000000.toInt()); textSize = 13f
+            val p = dp(10f).toInt(); setPadding(p, p, p, p)
+        }
+        findViewById<FrameLayout>(R.id.root).addView(v, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END).apply { topMargin = dp(70f).toInt(); marginEnd = dp(24f).toInt() })
+        info = v
+        infoRunnable.run()
+    }
+
+    /** What to read out when playback is not smooth: frames lost means this box was late, none lost points to the TV's rate. */
+    private fun updateInfo() {
+        val p = mp ?: return
+        val m = p.media
+        val st = m?.stats
+        m?.release()
+        val lines = arrayListOf(
+            "影片　${videoW}×$videoH　" + (if (videoFps > 0) "%.3f 格／秒".format(videoFps) else "格數不明"),
+            "電視　" + (currentMode()?.let { "${it.physicalWidth}×${it.physicalHeight}　%.2f Hz".format(it.refreshRate) } ?: "—"),
+        )
+        if (st != null) lines += listOf("已顯示　${st.displayedPictures} 格", "掉格　　${st.lostPictures} 格")
+        lines += "硬體解碼　" + if (app.settings.hwDecode) "開" else "關"
+        info?.text = lines.joinToString("\n")
     }
 
     /** Where the picture is, in the video layout: from its size and the chosen scaling. Null until it is known. */
@@ -1062,6 +1137,8 @@ class PlayerActivity : ThemedActivity() {
             "⚡ 播放速度：${rate}x",
             "🔁 播完自動下一集：${if (app.settings.autoNext) "開" else "關"}",
             "🧩 硬體解碼：${if (app.settings.hwDecode) "開" else "關（相容模式）"}",
+            "🎞 電視更新率跟隨影片：${if (app.settings.matchRate) "開" else "關"}",
+            "📊 播放資訊：${if (info != null) "開" else "關"}",
         )
         pickList("更多", labels) { i ->
             when (i) {
@@ -1076,6 +1153,13 @@ class PlayerActivity : ThemedActivity() {
                 }
                 3 -> { app.settings.autoNext = !app.settings.autoNext; flashOsd("自動下一集：${if (app.settings.autoNext) "開" else "關"}") }
                 4 -> { app.settings.hwDecode = !app.settings.hwDecode; flashOsd("硬體解碼：${if (app.settings.hwDecode) "開" else "關"}"); restartPlayer() }
+                5 -> {
+                    app.settings.matchRate = !app.settings.matchRate
+                    flashOsd("電視更新率跟隨影片：${if (app.settings.matchRate) "開" else "關"}")
+                    if (app.settings.matchRate) matchRefreshRate()
+                    else { endRateSwitch(); window.attributes = window.attributes.apply { preferredDisplayModeId = 0 } }
+                }
+                6 -> toggleInfo()
             }
         }.setOnDismissListener { scheduleHide() }
     }
@@ -1096,6 +1180,7 @@ class PlayerActivity : ThemedActivity() {
     override fun onStop() {
         super.onStop()
         h.removeCallbacks(nasWatch)
+        endRateSwitch(resume = false)
         mp?.let { if (it.isPlaying) it.pause() }
     }
 
