@@ -31,19 +31,25 @@ object Media {
     fun isAudio(name: String) = ext(name) in AUDIO
     fun baseName(name: String) = name.substringBeforeLast('.')
 
-    /** natural sort: "ep2" < "ep10" */
+    /** Natural sort: "ep2" < "ep10". Walks the letters without creating anything, because whole libraries are sorted with it. */
     val naturalOrder = Comparator<String> { a, b ->
-        val ra = Regex("\\d+|\\D+").findAll(a.lowercase()).map { it.value }.toList()
-        val rb = Regex("\\d+|\\D+").findAll(b.lowercase()).map { it.value }.toList()
-        for (i in 0 until minOf(ra.size, rb.size)) {
-            val x = ra[i]; val y = rb[i]
-            val c = if (x[0].isDigit() && y[0].isDigit()) {
-                val bx = x.trimStart('0').ifEmpty { "0" }; val by = y.trimStart('0').ifEmpty { "0" }
-                if (bx.length != by.length) bx.length - by.length else bx.compareTo(by)
-            } else x.compareTo(y)
-            if (c != 0) return@Comparator c
+        var i = 0; var j = 0
+        while (i < a.length && j < b.length) {
+            val x = a[i]; val y = b[j]
+            if (x in '0'..'9' && y in '0'..'9') {
+                while (i < a.length && a[i] == '0') i++
+                while (j < b.length && b[j] == '0') j++
+                var m = i; while (m < a.length && a[m] in '0'..'9') m++
+                var n = j; while (n < b.length && b[n] in '0'..'9') n++
+                if (m - i != n - j) return@Comparator (m - i) - (n - j)
+                while (i < m) { if (a[i] != b[j]) return@Comparator a[i] - b[j]; i++; j++ }
+            } else {
+                val p = x.lowercaseChar(); val q = y.lowercaseChar()
+                if (p != q) return@Comparator p - q
+                i++; j++
+            }
         }
-        ra.size - rb.size
+        (a.length - i) - (b.length - j)
     }
 }
 

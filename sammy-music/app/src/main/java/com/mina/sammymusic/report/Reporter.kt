@@ -132,13 +132,13 @@ object Reporter {
     } }
 
     /** Writes the report at once, on the calling thread: the app may be about to end. */
-    fun write(code: Code, sign: String, text: String) {
+    fun write(code: Code, sign: String, text: String, onScreen: Boolean = true) {
         if (!runCatching { app.settings.autoReport }.getOrDefault(true)) return
         val now = System.currentTimeMillis()
         val deep = Upload.verbose(code.name)
         val send = (code.severe || deep) && (code == Code.E001 || deep || ledger.allow("$code|$sign", now))
         if (!send) ledger.count(code.name, scrub(text.lineSequence().first().take(200)), now)
-        val show = code.severe && code != Code.E000 && code != Code.E001
+        val show = onScreen && code.severe && code != Code.E000 && code != Code.E001
         if (!send && !show) return
         val trail = synchronized(steps) { steps.joinToString("\n") }
         val s = scrub(head(code.name, code.label) + "\n" + text + "\n\n--- steps ---\n$trail\n") + if (code == Code.E000 || code == Code.E001) "" else "\n--- logcat (W+) ---\n" + scrub(logcat())
@@ -167,11 +167,12 @@ object Reporter {
 
     private fun scrub(s: String) = scrub(s, runCatching { app.servers.all().flatMap { listOf(it.pass, it.user, it.host, it.name) } }.getOrDefault(emptyList()))
 
+    private const val PACKAGE = "com.mina.sammymusic"
     private val SECRET = Regex("(?i)([\\w.-]*(?:password|passwd|pwd|token|cookie|authorization|secret|signature|credential)[\\w.-]*[\"']?\\s*(?:[=:]|%3D|%3A)\\s*[\"']?)([^&\\s\"',;}]+)")
     // names hold spaces, so everything up to the end of the line or the closing quote goes
     private val NAS_PATH = Regex("smb://[^\\n\"]*?(\\.[A-Za-z0-9]{2,5})?(?=[\\n\"]|$)")
     /** Takes out everything about the user's NAS and anything that looks like a secret. */
-    fun scrub(s: String, private: List<String>) = private.filter { it.length > 2 }.distinct().fold(s) { t, p -> t.replace(p, "***") }
+    fun scrub(s: String, private: List<String>) = private.filter { it.length > 2 }.distinct().fold(s.replace(PACKAGE, "\u0001")) { t, p -> t.replace(p, "***") }.replace("\u0001", PACKAGE)
         .replace(SECRET, "$1***").replace(NAS_PATH) { "smb://***" + it.groupValues[1] }
 
     /** The same kind of exception from the same place counts as the same trouble. */
@@ -192,7 +193,7 @@ object Reporter {
             }
             // only the trace of a freeze is text
             val trace = if (code == Code.E106) runCatching { x.traceInputStream?.bufferedReader()?.use { r -> r.readText().take(60_000) } }.getOrNull() else null
-            write(code, "exit", "ended: ${Date(x.timestamp)}\nsystem: ${x.description ?: ""}\n${trace ?: ""}")
+            write(code, "exit", "ended: ${Date(x.timestamp)}\nsystem: ${x.description ?: ""}\n${trace ?: ""}", onScreen = code == Code.E104)   // the system only repeats what the watchdog has shown
         }
     }
 }

@@ -77,6 +77,9 @@ class Library(ctx: Context, private val smb: SmbManager, private val settings: S
                 c.getLong(1), c.getLong(2), c.getInt(3) == 1, c.getLong(12),
             )
         }
+        // A scan that finds nothing new must not make every page sort and draw itself again.
+        val old = entries.value
+        if (l.size == old.size && l.indices.all { l[it].track == old[it].track && l[it].tagged == old[it].tagged && l[it].size == old[it].size && l[it].mtime == old[it].mtime }) return
         entries.value = l
     }
 
@@ -164,26 +167,37 @@ class Library(ctx: Context, private val smb: SmbManager, private val settings: S
     fun tracks() = entries.value.map { it.track }
     fun search(q: String) = entries.value.filter { Han.matches(it.key, q) }.map { it.track }
 
-    fun artists() = group({ it.artist.ifBlank { UNKNOWN_ARTIST } }) { "${it.size} 首" }
-    fun genres() = group({ genreLabel(it.genre) }) { "${it.size} 首" }
-    fun years() = group({ if (it.year > 0) "${it.year / 10 * 10} 年代" else "年份不明" }) { "${it.size} 首" }.sortedByDescending { it.name }
-    fun albums() = group({ it.album.ifBlank { "未知專輯" } }) { l -> l.map { it.artist }.distinct().let { if (it.size == 1) it[0] else "合輯" } }
+    @Volatile private var shelved: Shelves? = null
+    /** The library sorted into groups. With thousands of songs that takes a while: never ask for a group on the main thread. */
+    fun shelves(): Shelves { val e = entries.value; return shelved?.takeIf { it.entries === e } ?: Shelves(e).also { shelved = it } }
 
-    fun recentAlbums(): List<Group> {
-        val added = entries.value.groupBy { it.track.album }.mapValues { (_, l) -> l.maxOf { it.added } }
-        return albums().filter { it.name != "未知專輯" }.sortedByDescending { added[it.name] ?: 0 }.take(20)
+    /** One state of the library; each kind of group is worked out when it is first needed. */
+    class Shelves(val entries: List<Entry>) {
+        val artists by lazy { group({ it.artist.ifBlank { UNKNOWN_ARTIST } }, ::count) }
+        val genres by lazy { val names = HashMap<String, String>(); group({ names.getOrPut(it.genre) { genreLabel(it.genre) } }, ::count) }
+        val years by lazy { group({ if (it.year > 0) "${it.year / 10 * 10} 年代" else "年份不明" }, ::count).sortedByDescending { it.name } }
+        val albums by lazy { group({ it.album.ifBlank { UNKNOWN_ALBUM } }, ::singers) }
+
+        /** The newest albums; only these are sorted, not the whole library. */
+        val recent by lazy {
+            entries.filter { it.track.album.isNotBlank() }.groupBy { it.track.album }.entries
+                .sortedByDescending { (_, l) -> l.maxOf { it.added } }.take(20)
+                .map { (k, l) -> l.map { it.track }.let { Group(k, singers(it), it.sortedWith(ORDER)) } }
+        }
+
+        private fun count(l: List<Track>) = "${l.size} 首"
+        private fun singers(l: List<Track>) = l.mapTo(HashSet()) { it.artist }.let { if (it.size == 1) it.first() else "合輯" }
+        private fun group(key: (Track) -> String, sub: (List<Track>) -> String): List<Group> =
+            entries.map { it.track }.groupBy(key).map { (k, l) -> Group(k, sub(l), l.sortedWith(ORDER)) }.sortedWith(compareBy(Media.naturalOrder) { it.name })
     }
-
-    private fun group(key: (Track) -> String, sub: (List<Track>) -> String): List<Group> =
-        tracks().groupBy(key).map { (k, l) ->
-            Group(k, sub(l), l.sortedWith(compareBy<Track> { it.artist }.thenBy { it.album }.thenBy { it.trackNo }.thenBy(Media.naturalOrder) { it.title }))
-        }.sortedWith(compareBy(Media.naturalOrder) { it.name })
 
     companion object {
         /** "Jazz" and "爵士" are one category. */
         fun genreLabel(g: String) = com.mina.sammymusic.net.Audius.GENRES.firstOrNull { it.first.equals(g, true) || it.first.split('/').any { p -> p.equals(g, true) } }?.second ?: g.ifBlank { "未分類" }
 
         const val UNKNOWN_ARTIST = "未知歌手"
+        const val UNKNOWN_ALBUM = "未知專輯"
+        private val ORDER = compareBy<Track> { it.artist }.thenBy { it.album }.thenBy { it.trackNo }.thenBy(Media.naturalOrder) { it.title }
         private val COVERS = setOf("cover.jpg", "folder.jpg", "front.jpg", "cover.png", "folder.png", "front.png", "cover.jpeg", "folder.jpeg", "albumart.jpg")
         private val NUMBERED = Regex("^(\\d{1,3})\\s*[-._、 ]\\s*(.+)$")
 

@@ -47,10 +47,11 @@ class HomePage(a: MainActivity) : Page(a) {
     private val box = a.column()
     private var trending: List<Track>? = null; private var radio: List<Track>? = null
     private var loading: Job? = null
+    private var recent: List<Group> = emptyList()   // the newest albums on the NAS
 
     override fun build(): View {
         box.setPadding(a.dp(8), a.dp(22), 0, a.dp(40)); box.clipChildren = false
-        scope.launch { app.library.entries.collectLatest { delay(300); if (view.isAttachedToWindow) fill() } }
+        scope.launch { app.library.entries.collectLatest { delay(300); recent = withContext(Dispatchers.Default) { app.library.shelves().recent }; if (view.isAttachedToWindow) fill() } }
         return object : ScrollView(a) {
             // leaves room around the focused card, which grows a little
             override fun computeScrollDeltaToGetChildRectOnScreen(r: android.graphics.Rect): Int { r.inset(0, -a.dp(20)); return super.computeScrollDeltaToGetChildRectOnScreen(r) }
@@ -71,7 +72,7 @@ class HomePage(a: MainActivity) : Page(a) {
 
     private fun fill() {
         // Rebuilding takes the focus away for a moment, so only do it when there is something new to show.
-        val now = listOf(app.playback.current?.uri, app.playback.player.isPlaying, app.history.all(), app.favorites.all(), app.library.entries.value, trending, radio)
+        val now = listOf(app.playback.current?.uri, app.playback.player.isPlaying, app.history.all(), app.favorites.all(), recent, if (app.playback.current == null) app.library.entries.value.size else 0, trending, radio)
         if (now == drawn) return
         drawn = now
         // what has the focus now, as "row title / position", so that a refresh does not move it
@@ -81,10 +82,9 @@ class HomePage(a: MainActivity) : Page(a) {
         wanted = at
         box.removeAllViews()
         hero()
-        val recent = app.history.all()
-        shelf("最近播放", cards(a, recent) { t -> listOf("從最近播放移除" to { app.history.remove(t.uri); fill() }) })
+        shelf("最近播放", cards(a, app.history.all()) { t -> listOf("從最近播放移除" to { app.history.remove(t.uri); fill() }) })
         shelf("我的最愛", cards(a, app.favorites.all()))
-        shelf("NAS 新加入的專輯", app.library.recentAlbums().map { g -> Item.Card("al:" + g.name, g.name, g.sub, g.art, g.name) { a.push(TracksPage(a, g.name, g.sub, g.art) { g.tracks }) } })
+        shelf("NAS 新加入的專輯", recent.map { g -> Item.Card("al:" + g.name, g.name, g.sub, g.art, g.name) { a.push(TracksPage(a, g.name, g.sub, g.art) { g.tracks }) } })
         shelf("Audius 熱門", cards(a, trending ?: emptyList()))
         shelf("台灣電台", cards(a, radio ?: emptyList()))
         if (at != null) for (i in 0 until box.childCount) if (box.getChildAt(i).tag == at.first) {
@@ -183,6 +183,7 @@ class CategoryPage(a: MainActivity) : Page(a) {
     private lateinit var rv: RecyclerView; private lateinit var ad: ItemAdapter
     private val empty = a.column()
     private var tab = 0
+    private var sorting: Job? = null; private var shown: List<Group>? = null
 
     override fun build(): View {
         val g = a.grid(5); rv = g.first; ad = g.second
@@ -204,17 +205,31 @@ class CategoryPage(a: MainActivity) : Page(a) {
         fun groups(l: List<Group>, kind: String) = l.map { g -> Item.Card("$kind:${g.name}", g.name, g.sub, g.art, g.name) { a.push(TracksPage(a, g.name, if (kind == "al") g.sub else "$kind・${g.sub}", g.art) { g.tracks }) } }
         fun color(n: Int) = Pal.SLEEVES[(n + n / 5 * 2) % Pal.SLEEVES.size]   // shifted per line, so that neighbours differ
         fun online(l: List<Pair<String, String>>, src: String, load: (String) -> List<Track>) = l.mapIndexed { n, (id, name) -> Item.Tile(name, color(n)) { a.push(TracksPage(a, name, src, "") { load(id) }) } }
-        val lib = app.library
-        val items = when (i) {
-            0 -> groups(lib.artists(), "歌手"); 1 -> groups(lib.albums(), "al")
-            2 -> lib.genres().mapIndexed { n, g -> Item.Tile(g.name, color(n)) { a.push(TracksPage(a, g.name, "NAS 曲風・${g.sub}", g.art) { g.tracks }) } }
-            3 -> lib.years().mapIndexed { n, g -> Item.Tile(g.name, color(n)) { a.push(TracksPage(a, g.name, g.sub, g.art) { g.tracks }) } }
-            4 -> online(Audius.GENRES, "Audius 本週熱門") { Audius.trending(it) }
-            5 -> online(Radio.TAGS, "網路電台", Radio::byTag); else -> online(Radio.COUNTRIES, "網路電台", Radio::byCountry)
+        fun show(items: List<Item>) {
+            empty.visibility = if (items.isEmpty()) View.VISIBLE else View.GONE
+            ad.set(items)
+            if (changed) rv.scrollToPosition(0)
         }
-        empty.visibility = if (items.isEmpty()) View.VISIBLE else View.GONE
-        if (ad.items.map { it.key } != items.map { it.key } || i < 4) ad.set(items)
-        if (changed) rv.scrollToPosition(0)
+        sorting?.cancel()
+        if (i >= 4) {
+            shown = null
+            val items = when (i) {
+                4 -> online(Audius.GENRES, "Audius 本週熱門") { Audius.trending(it) }
+                5 -> online(Radio.TAGS, "網路電台", Radio::byTag); else -> online(Radio.COUNTRIES, "網路電台", Radio::byCountry)
+            }
+            if (changed || ad.items.isEmpty()) show(items)
+            return
+        }
+        if (changed) { shown = null; ad.set(emptyList()); empty.visibility = View.GONE }
+        sorting = scope.launch {
+            val l = withContext(Dispatchers.Default) { app.library.shelves().run { when (i) { 0 -> artists; 1 -> albums; 2 -> genres; else -> years } } }
+            if (l == shown) return@launch
+            shown = l
+            show(when (i) {
+                0 -> groups(l, "歌手"); 1 -> groups(l, "al")
+                else -> l.mapIndexed { n, g -> Item.Tile(g.name, color(n)) { a.push(TracksPage(a, g.name, if (i == 2) "NAS 曲風・${g.sub}" else g.sub, g.art) { g.tracks }) } }
+            })
+        }
     }
 
     override fun firstFocus(): View = chips[tab]

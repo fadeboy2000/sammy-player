@@ -131,7 +131,7 @@ fun Context.grid(span: Int): Pair<RecyclerView, ItemAdapter> {
     val ad = ItemAdapter(this)
     val rv = RecyclerView(this).apply {
         layoutManager = GridLayoutManager(context, span).apply {
-            spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() { override fun getSpanSize(i: Int) = when (ad.items.getOrNull(i)) { is Item.Card, is Item.Tile -> 1; else -> span } }
+            spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() { override fun getSpanSize(i: Int) = when (ad.items.getOrNull(i)) { is Item.Card, is Item.Tile -> 1; else -> span } }.apply { isSpanIndexCacheEnabled = true; isSpanGroupIndexCacheEnabled = true }
         }
         adapter = ad; itemAnimator = null; clipToPadding = false; clipChildren = false
         setPadding(dp(4), dp(8), dp(20), dp(40)); isFocusable = false
