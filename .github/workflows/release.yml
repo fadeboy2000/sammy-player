@@ -1,0 +1,44 @@
+# Publishes an app that was signed outside GitHub, so the signing key is never stored here.
+# release/<app>/release.json names the build, and release/<app>/signed.bsdiff turns it into the signed APK.
+# Nothing is published unless the result is the file that was signed, bit for bit.
+name: release
+on:
+  push:
+    paths: ['release/**/release.json']
+permissions:
+  contents: read
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions: { contents: write, actions: read }
+    strategy:
+      matrix: { app: [music, player] }
+    env:
+      GH_TOKEN: ${{ github.token }}
+      R: release/${{ matrix.app }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Anything new?
+        id: new
+        run: |
+          [ -f "$R/release.json" ] || exit 0
+          tag=$(jq -r .tag "$R/release.json"); echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          if gh release view "$tag" --json assets --jq '.assets[].name' 2>/dev/null | grep -qi '\.apk$'; then echo "$tag is already published"; else echo "go=yes" >> "$GITHUB_OUTPUT"; fi
+      - name: Put the signed APK together
+        if: steps.new.outputs.go
+        run: |
+          sudo apt-get install -y bsdiff > /dev/null
+          get() { jq -r ".$1" "$R/release.json"; }
+          gh run download "$(get run)" -n "$(get artifact)" -D build
+          bspatch "$(find build -name '*.apk' | head -1)" "$(get file)" "$R/signed.bsdiff"
+          echo "$(get sha256)  $(get file)" | sha256sum -c
+      - name: Publish
+        if: steps.new.outputs.go
+        env: { TAG: '${{ steps.new.outputs.tag }}' }
+        run: |
+          get() { jq -r ".$1" "$R/release.json"; }
+          jq -r .notes "$R/release.json" > notes.md
+          # Sammy Player takes the newest release that is not a pre-release, so Sammy 音樂 must always be one.
+          kind=$([ "${{ matrix.app }}" = music ] && echo --prerelease || echo --latest)
+          if gh release view "$TAG" >/dev/null 2>&1; then gh release upload "$TAG" "$(get file)"
+          else gh release create "$TAG" "$(get file)" --target "$(get commit)" --title "$(get title)" --notes-file notes.md $kind; fi

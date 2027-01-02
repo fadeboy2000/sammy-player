@@ -1,0 +1,10 @@
+{
+  "tag": "music-v1.1.4",
+  "run": 53322400624,
+  "artifact": "sammy-music",
+  "commit": "004921cad24df7bbf708b03562768de8f7e6232b",
+  "file": "SammyMusic-v1.1.4.apk",
+  "sha256": "da3feae3d8da0018a20a9477c6d0d7614f9768a828335fa732bba67e832d8966",
+  "title": "Sammy 音樂 v1.1.4",
+  "notes": "- 修好部分 MP3 明明正常，卻說「格式不支援或已損壞」的問題\n- 播不出來時，會說明檔案類型和實際原因，並跳到下一首\n- 沒有解碼器的歌不再假裝播放\n- 錯誤會自動回報（不含歌名和 NAS 資料）\n- 側邊欄顯示版本號\n"
+}
