@@ -153,6 +153,11 @@ class SettingsStore(ctx: Context) {
     var osLangs: String get() = sp.getString("os_langs", "zh-tw,zh-cn,en")!!; set(v) = sp.edit().putString("os_langs", v.trim()).apply()
     var subEncoding: String get() = sp.getString("sub_enc", "")!!; set(v) = sp.edit().putString("sub_enc", v).apply()
     var subSize: Int get() = sp.getInt("sub_size", 1); set(v) = sp.edit().putInt("sub_size", v).apply()  // 0 small 1 normal 2 large 3 huge
+    /** Typeface and weight of subtitles: a key in subs/SubFonts.kt, and 0 light 1 normal 2 bold. */
+    var subFont: String get() = sp.getString("sub_font", "gothic")!!; set(v) = sp.edit().putString("sub_font", v).apply()
+    var subWeight: Int get() = sp.getInt("sub_weight", 1); set(v) = sp.edit().putInt("sub_weight", v).apply()
+    /** How far a subtitle's lower edge is from the bottom of the screen, in thousandths of its height; -1: VLC's own place. */
+    var subPos: Int get() = sp.getInt("sub_pos", -1); set(v) = sp.edit().putInt("sub_pos", v).apply()
     var seekStep: Int get() = sp.getInt("seek_step", 10); set(v) = sp.edit().putInt("seek_step", v).apply()
     var autoNext: Boolean get() = sp.getBoolean("auto_next", true); set(v) = sp.edit().putBoolean("auto_next", v).apply()
     var hwDecode: Boolean get() = sp.getBoolean("hw", true); set(v) = sp.edit().putBoolean("hw", v).apply()

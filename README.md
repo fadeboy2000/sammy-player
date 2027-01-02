@@ -26,6 +26,11 @@ OS_PASS=密碼
 改配色時改 `tools/gen_themes.py` 再執行 `python3 tools/gen_themes.py app/src/main/res`，不要直接改產生出來的檔案。
 圖示和橫幅的原始程式在專案外的 `art/stage/`（原始碼壓縮檔裡有）。
 
+## 字幕字型、粗細與位置（v1.9.1 起）
+五組中英文字型（影院黑體、經典宋體、溫潤圓體、文藝楷體、俐落窄黑）各有細、標準、粗，放在 `app/src/main/assets/subfonts`，由 `tools/make_subtitle_fonts.py` 從開放授權（OFL）的字型裁切、合併而成；來源與授權全文在同一個資料夾的 `OFL.txt`。字型檔改過要把 `subs/SubFonts.kt` 的 `REV` 加一。
+VLC 靠 fontconfig 找字型；`SubFonts.setup()` 讓它只看 App 自己的資料夾，不去掃描系統的大型 CJK 字型（很慢）。
+字幕位置存成「離螢幕底部的千分比」，靠移動 VLC 的字幕 Surface，可以放進上下黑邊。
+
 ## 模擬器截圖
 `tools/emu/start_emu.sh` 開 Android TV 模擬器（AVD sammytv），`tools/emu/drive.py` 自動走完一種風格的每個畫面並截圖，`tools/emu/collage.py` 拼成總覽圖。截圖用的 APK 請用沒有 `secrets.properties` 的副本建置。
 
