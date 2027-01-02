@@ -34,7 +34,7 @@ object FileKind {
             hex(0, 0x0B, 0x77) -> Kind("ac3", null)
             at(0, "<") || at(0, "\r\n<") -> Kind("html", "網頁，不是音樂檔")
             hex(0, 0xFF) && b.size > 1 && b[1].toInt() and 0xE0 == 0xE0 -> Kind("mpeg", null)
-            else -> src.read(0, 4096).let { h -> if (h.all { it == 0.toByte() }) Kind("zeros", "檔案內容是空白，可能沒有下載或複製完整") else Kind("unknown " + b.joinToString("") { "%02x".format(it) }, "檔案損壞或加密，認不出格式") }
+            else -> src.read(0, 4096).let { h -> if (h.all { it == 0.toByte() }) Kind("zeros", "檔案內容是空白，可能沒有下載或複製完整") else Kind("unknown " + b.joinToString("") { "%02x".format(it) }, "認不出這個檔案，可能損壞或有加密") }
         }
     }
 
