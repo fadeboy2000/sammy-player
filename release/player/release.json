@@ -1,0 +1,10 @@
+{
+  "tag": "v1.9.1",
+  "run": 53323333505,
+  "artifact": "sammy-player",
+  "commit": "4d7b5fca8db01046cc54efb4fb3e7c6833959e0c",
+  "file": "SammyPlayer-v1.9.1.apk",
+  "sha256": "82d2ac2f255abb5e373703e6fef4d53bb9353601496939a0539f8121fc9b83a2",
+  "title": "Sammy 播放器 v1.9.1",
+  "notes": "- 播放時在「字幕樣式」可以調整字幕的字型、粗細和位置\n- 4K 影片出現字幕時比較不會跳格\n- 可以看播放資訊，也可以讓電視更新率跟著影片（預設關閉）\n"
+}
