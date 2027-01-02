@@ -2,10 +2,12 @@ package com.mina.sammyplayer.ui
 
 import android.graphics.Color
 import android.graphics.RectF
+import android.hardware.display.DisplayManager
 import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.view.Display
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.SurfaceView
@@ -33,6 +35,7 @@ import com.mina.sammyplayer.data.SubPref
 import com.mina.sammyplayer.data.TrackPref
 import com.mina.sammyplayer.smb.Media
 import com.mina.sammyplayer.subs.OpenSubtitles
+import com.mina.sammyplayer.subs.SubFonts
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -66,6 +69,7 @@ class PlayerActivity : ThemedActivity() {
     private lateinit var timeTotal: TextView
     private lateinit var btnPlay: ImageView
     private lateinit var coverBox: View
+    private lateinit var subLine: View              // shows where subtitles stand while they are being moved
 
     private val h = Handler(Looper.getMainLooper())
     private var controlsVisible = false
@@ -118,13 +122,28 @@ class PlayerActivity : ThemedActivity() {
 
     // A box over subtitles burned into the picture, remembered per folder; ours are drawn on top of it.
     private var cover: CoverPref? = null
-    private var adjusting = ADJ_NONE                // moving and sizing the box with the remote
+    private var adjusting = ADJ_NONE                // moving and sizing the box, or moving subtitles, with the remote
     private var swallowBackUp = false               // the BACK that ended adjusting must not also leave the player
     private var videoW = 0; private var videoH = 0; private var videoSar = 1f   // the current file's picture
 
     private val hideRunnable = Runnable { hideControls() }
     private val hideOsdRunnable = Runnable {
         if (adjusting != ADJ_NONE) showAdjustHint() else { osd.visibility = View.GONE; miniProgress.visibility = View.GONE }
+    }
+    private var info: TextView? = null              // "播放資訊", while it is on
+    private val infoRunnable = object : Runnable { override fun run() { updateInfo(); h.postDelayed(this, 1000) } }
+
+    // The TV's refresh rate follows the video's frame rate (a setting). The picture waits while the TV switches.
+    private var videoFps = 0f
+    private var switchingRate = false
+    private val displays by lazy { getSystemService(DisplayManager::class.java) }
+    private val rateSwitched = Runnable { endRateSwitch() }
+    private val displayListener = object : DisplayManager.DisplayListener {
+        override fun onDisplayAdded(id: Int) {}
+        override fun onDisplayRemoved(id: Int) {}
+        override fun onDisplayChanged(id: Int) {
+            if (switchingRate) { h.removeCallbacks(rateSwitched); h.postDelayed(rateSwitched, 1500) }   // the TV needs a moment to show a picture again
+        }
     }
     private val applySeekRunnable = Runnable { applySeek() }
 
@@ -170,6 +189,7 @@ class PlayerActivity : ThemedActivity() {
         timeTotal = findViewById(R.id.timeTotal)
         btnPlay = findViewById(R.id.btnPlay)
         coverBox = findViewById(R.id.coverBox)
+        subLine = findViewById(R.id.subLine)
 
         server = app.servers.get(intent.getStringExtra(EXTRA_SERVER) ?: "") ?: run { finish(); return }
         val path = intent.getStringExtra(EXTRA_PATH) ?: run { finish(); return }
@@ -214,24 +234,29 @@ class PlayerActivity : ThemedActivity() {
             "--network-caching=3000",
             "--http-reconnect",
             "--audio-time-stretch",
-            "--freetype-bold",
             "--freetype-background-opacity=0",
             "--freetype-rel-fontsize=" + intArrayOf(20, 16, 12, 9).getOrElse(s.subSize) { 16 },
             "--no-sub-autodetect-file",
+            // VLC draws subtitles on the thread that shows the frames, at the video's own size. For a 4K video a
+            // line took longer than a frame lasts, and the picture froze whenever a new subtitle came up. The
+            // shadow is about a third of that work; the outline keeps the text readable without it.
+            "--freetype-shadow-opacity=0",
         )
+        SubFonts.install(this, s.subFont, s.subWeight)?.let { opts += listOf("--freetype-font=$it", "--freetype-monofont=$it") }
         if (s.subEncoding.isNotBlank()) opts += "--subsdec-encoding=" + s.subEncoding
+        // A box lies between the picture and the subtitle layer, and moving subtitles moves that layer. Keep them
+        // on it when a file is decoded in software too: the OpenGL output would paint them into the picture.
+        if (cover?.on == true || s.subPos >= 0 || adjusting == ADJ_POS) opts += "--vout=android_display,gles2"
         cover?.takeIf { it.on }?.let { c ->
-            // The box lies between the picture and the subtitle layer. Keep subtitles on that layer when a file is
-            // decoded in software too: the OpenGL output would paint them into the picture, under the box.
-            opts += "--vout=android_display,gles2"
-            // on white: black text with a white edge and no shadow (it smudged the letters)
-            if (c.color == CoverPref.WHITE) opts += listOf("--freetype-color=0", "--freetype-outline-color=16777215", "--freetype-shadow-opacity=0")
+            // on white: black text with a white edge
+            if (c.color == CoverPref.WHITE) opts += listOf("--freetype-color=0", "--freetype-outline-color=16777215")
         }
         return opts
     }
 
     private fun createPlayer() {
         val lib = LibVLC(this, vlcOptions())
+        SubFonts.setup(this)
         val p = MediaPlayer(lib)
         p.attachViews(videoLayout, null, true, false)
         // Subtitles get a layer above the window, so a box over burned-in subtitles (a view) stays under them.
@@ -318,7 +343,7 @@ class PlayerActivity : ThemedActivity() {
             pickedAudio = false; pickedSub = false; announced.clear(); retriedAfterError = false; lastState = null
             folderPref = app.folderPrefs.get(server.id, folder)
             fileSub = current?.let { app.filePrefs.sub(server.id, it.path) }
-            videoW = 0; videoH = 0; placeCover()
+            videoW = 0; videoH = 0; videoFps = 0f; placeCover()
         }
         currentUrl = url; currentStart = startMs
         val m = VlcMedia(lib, Uri.parse(url))
@@ -625,7 +650,7 @@ class PlayerActivity : ThemedActivity() {
     }
 
     /**
-     * Subtitles sit at the bottom of the picture. With a box over burned-in subtitles they move into the box,
+     * Subtitles sit at the bottom of the picture, or where they were moved to on the screen. With a box over burned-in subtitles they move into the box,
      * and while the control bar is shown, above it.
      */
     private fun placeSubtitles() {
@@ -633,7 +658,8 @@ class PlayerActivity : ThemedActivity() {
         var lift = 0f
         val c = cover; val r = videoRect()
         // VLC puts a subtitle's lower edge about SUB_MARGIN above the picture's: put it just inside the box
-        if (c != null && c.on && r != null) lift = r.height() * (c.bottom + SUB_GAP - SUB_MARGIN) / 1000f
+        if (c != null && c.on) { if (r != null) lift = r.height() * (c.bottom + SUB_GAP - SUB_MARGIN) / 1000f }
+        else if (app.settings.subPos >= 0 && r != null) lift = videoLayout.height * app.settings.subPos / 1000f - ownSubGap(r)
         if (controlsVisible) {
             val root = findViewById<View>(R.id.root)
             val lp = controls.layoutParams as ViewGroup.MarginLayoutParams
@@ -646,6 +672,36 @@ class PlayerActivity : ThemedActivity() {
         if (sv.translationY != -lift) sv.animate().translationY(-lift).setDuration(150).start()
     }
 
+    /** From the bottom of the screen to where VLC puts a subtitle's lower edge, for the picture [r]. */
+    private fun ownSubGap(r: RectF) = videoLayout.height - r.bottom + r.height() * SUB_MARGIN / 1000f
+
+    /** Where subtitles stand now, in thousandths of the screen's height from its bottom. */
+    private fun subPosNow(): Int {
+        val p = app.settings.subPos
+        if (p >= 0) return p
+        val r = videoRect() ?: return SUB_MARGIN
+        return (ownSubGap(r) * 1000 / videoLayout.height).roundToInt()
+    }
+
+    /** The remote moves subtitles up and down the screen, black bars included; BACK keeps the place for every video. */
+    private fun adjustSubPos() {
+        val before = vlcOptions()
+        adjusting = ADJ_POS
+        hideControls()
+        if (vlcOptions() != before) restartPlayer()
+        showAdjustHint()
+    }
+
+    private fun moveSubs(to: Int) {
+        app.settings.subPos = if (to < 0) -1 else to.coerceAtMost(SUB_POS_MAX)
+        placeSubtitles(); showAdjustHint()
+    }
+
+    private fun placeSubLine() {
+        subLine.visibility = if (adjusting == ADJ_POS) View.VISIBLE else View.GONE
+        subLine.translationY = -videoLayout.height * subPosNow() / 1000f
+    }
+
     // ---------------------------------------------------------------- box over burned-in subtitles
 
     private fun readVideoSize() {
@@ -653,6 +709,60 @@ class PlayerActivity : ThemedActivity() {
         if (t.width <= 0 || t.height <= 0) return
         videoW = t.width; videoH = t.height
         videoSar = if (t.sarNum > 0 && t.sarDen > 0) t.sarNum.toFloat() / t.sarDen else 1f
+        val fps = if (t.frameRateNum > 0 && t.frameRateDen > 0) t.frameRateNum.toFloat() / t.frameRateDen else 0f
+        if (fps != videoFps || fps == 0f) { videoFps = fps; matchRefreshRate() }
+    }
+
+    private fun currentMode() = videoLayout.display?.mode
+
+    private fun matchRefreshRate() {
+        if (!app.settings.matchRate) return
+        val d = videoLayout.display ?: return
+        fun conv(m: Display.Mode) = FrameRate.Mode(m.modeId, m.physicalWidth, m.physicalHeight, m.refreshRate)
+        val asked = window.attributes.preferredDisplayModeId
+        val cur = conv(d.mode)
+        val to = FrameRate.pick(videoFps, cur, d.supportedModes.map { conv(it) })?.id
+            ?: if (asked != 0 && !FrameRate.fits(videoFps, cur.hz)) 0 else return   // the rate of the episode before does not suit this one
+        if (asked == to) return   // asked for already; the system did not do it
+        val wasSwitching = switchingRate
+        switchingRate = true
+        if (!wasSwitching) { displays.registerDisplayListener(displayListener, h); mp?.pause() }
+        window.attributes = window.attributes.apply { preferredDisplayModeId = to }
+        h.removeCallbacks(rateSwitched); h.postDelayed(rateSwitched, 4000)   // in case the TV never says it switched
+    }
+
+    private fun endRateSwitch(resume: Boolean = true) {
+        if (!switchingRate) return
+        switchingRate = false
+        h.removeCallbacks(rateSwitched)
+        displays.unregisterDisplayListener(displayListener)
+        if (resume) mp?.play()
+    }
+
+    private fun toggleInfo() {
+        info?.let { h.removeCallbacks(infoRunnable); (it.parent as ViewGroup).removeView(it); info = null; return }
+        val v = TextView(this).apply {
+            setTextColor(Color.WHITE); setBackgroundColor(0xB0000000.toInt()); textSize = 13f
+            val p = dp(10f).toInt(); setPadding(p, p, p, p)
+        }
+        findViewById<FrameLayout>(R.id.root).addView(v, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END).apply { topMargin = dp(70f).toInt(); marginEnd = dp(24f).toInt() })
+        info = v
+        infoRunnable.run()
+    }
+
+    /** What to read out when playback is not smooth: frames lost means this box was late, none lost points to the TV's rate. */
+    private fun updateInfo() {
+        val p = mp ?: return
+        val m = p.media
+        val st = m?.stats
+        m?.release()
+        val lines = arrayListOf(
+            "影片　${videoW}×$videoH　" + (if (videoFps > 0) "%.3f 格／秒".format(videoFps) else "格數不明"),
+            "電視　" + (currentMode()?.let { "${it.physicalWidth}×${it.physicalHeight}　%.2f Hz".format(it.refreshRate) } ?: "—"),
+        )
+        if (st != null) lines += listOf("已顯示　${st.displayedPictures} 格", "掉格　　${st.lostPictures} 格")
+        lines += "硬體解碼　" + if (app.settings.hwDecode) "開" else "關"
+        info?.text = lines.joinToString("\n")
     }
 
     /** Where the picture is, in the video layout: from its size and the chosen scaling. Null until it is known. */
@@ -694,10 +804,17 @@ class PlayerActivity : ThemedActivity() {
 
     private fun styleMenu() {
         val on = cover?.on == true
-        val labels = arrayListOf("⬛ 遮蓋影片內建的字幕：${coverName(cover)}")
-        val actions = arrayListOf<() -> Unit>({ coverMenu() })
+        val st = app.settings
+        val labels = arrayListOf(
+            "🎬 字幕字型：${SubFonts.face(st.subFont).label}",
+            "✒️ 字幕粗細：${SubFonts.weights[st.subWeight.coerceIn(SubFonts.weights.indices)]}",
+            "🔤 字幕大小：${arrayOf("小", "標準", "大", "特大")[st.subSize.coerceIn(0, 3)]}",
+        )
+        val actions = arrayListOf<() -> Unit>({ pickSubFont { restartPlayer() } }, { pickSubWeight { restartPlayer() } }, { subSizeMenu() })
+        // with a box over burned-in subtitles, ours stand inside it
+        if (!on) { labels += "📐 調整字幕位置：${if (st.subPos < 0) "預設" else "離螢幕底 " + pct(st.subPos)}…"; actions += { adjustSubPos() } }
+        labels += "⬛ 遮蓋影片內建的字幕：${coverName(cover)}"; actions += { coverMenu() }
         if (on) { labels += "📐 調整遮蓋框的位置與大小…"; actions += { adjustCover() } }
-        labels += "🔤 字幕大小：${arrayOf("小", "標準", "大", "特大")[app.settings.subSize.coerceIn(0, 3)]}"; actions += { subSizeMenu() }
         pickList("字幕樣式", labels) { actions[it]() }.setOnDismissListener { scheduleHide() }
     }
 
@@ -736,6 +853,13 @@ class PlayerActivity : ThemedActivity() {
     private fun pct(v: Int) = if (v % 10 == 0) "${v / 10}%" else "%.1f%%".format(v / 10f)
 
     private fun showAdjustHint() {
+        placeSubLine()
+        if (adjusting == ADJ_POS) {
+            osd.text = "📐 調整字幕位置：離螢幕底 ${pct(subPosNow())}${if (app.settings.subPos < 0) "（預設）" else ""}\n↑↓ 移動　OK 回到預設　返回 完成"
+            osd.visibility = View.VISIBLE; miniProgress.visibility = View.GONE; placeOsd()
+            h.removeCallbacks(hideOsdRunnable)
+            return
+        }
         val c = cover ?: return
         val what = if (adjusting == ADJ_WIDTH) "寬度" else "高度"
         val other = if (adjusting == ADJ_WIDTH) "高度" else "寬度"
@@ -755,7 +879,13 @@ class PlayerActivity : ThemedActivity() {
 
     private fun finishAdjust(say: Boolean = true) {
         if (adjusting == ADJ_NONE) return
+        val subs = adjusting == ADJ_POS
         adjusting = ADJ_NONE
+        if (subs) {
+            placeSubLine()
+            if (say) flashOsd("✔ 已記住，所有影片的字幕都放這裡", 2500) else osd.visibility = View.GONE
+            return
+        }
         cover?.let { c -> app.folderPrefs.setCover(server.id, folder, c); if (c.on) app.settings.coverGeom = c }
         if (say) flashOsd("✔ 已記住，這個資料夾都用這個遮蓋框", 2500) else osd.visibility = View.GONE
     }
@@ -764,6 +894,15 @@ class PlayerActivity : ThemedActivity() {
     private fun adjustKey(event: KeyEvent): Boolean {
         val down = event.action == KeyEvent.ACTION_DOWN
         val step = if (event.repeatCount > 4) 20 else 10   // 1% of the picture a press, faster when held
+        if (adjusting == ADJ_POS) when (event.keyCode) {
+            KeyEvent.KEYCODE_DPAD_UP -> { if (down) moveSubs((subPosNow() / 10 * 10) + step); return true }
+            KeyEvent.KEYCODE_DPAD_DOWN -> { if (down) moveSubs(((subPosNow() + 9) / 10 * 10 - step).coerceAtLeast(0)); return true }
+            KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> return true
+            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> {
+                if (down && event.repeatCount == 0) moveSubs(-1)
+                return true
+            }
+        }
         when (event.keyCode) {
             KeyEvent.KEYCODE_DPAD_UP -> if (down) moveCover(dBottom = step)
             KeyEvent.KEYCODE_DPAD_DOWN -> if (down) moveCover(dBottom = -step)
@@ -937,7 +1076,7 @@ class PlayerActivity : ThemedActivity() {
         labels += "📂 載入資料夾中的字幕檔…"; actions += { folderSubMenu() }
         labels += "🔍 線上搜尋字幕…"; actions += { onlineSubSearch() }
         labels += "⏱ 字幕時間調整（目前 ${"%+.1f".format(subDelayMs / 1000.0)} 秒）"; actions += { subDelayMenu() }
-        labels += "🎨 字幕樣式：遮蓋內建字幕（${coverName(cover).substringBefore('（')}）、字幕大小…"; actions += { styleMenu() }
+        labels += "🎨 字幕樣式：字型、粗細、大小、位置、遮蓋內建字幕…"; actions += { styleMenu() }
         labels += "🈶 字幕編碼（${encLabel(app.settings.subEncoding)}）"; actions += { subEncMenu() }
         pickList("字幕", labels, checked) { actions[it]() }.setOnDismissListener { scheduleHide() }
     }
@@ -1062,6 +1201,8 @@ class PlayerActivity : ThemedActivity() {
             "⚡ 播放速度：${rate}x",
             "🔁 播完自動下一集：${if (app.settings.autoNext) "開" else "關"}",
             "🧩 硬體解碼：${if (app.settings.hwDecode) "開" else "關（相容模式）"}",
+            "🎞 電視更新率跟隨影片：${if (app.settings.matchRate) "開" else "關"}",
+            "📊 播放資訊：${if (info != null) "開" else "關"}",
         )
         pickList("更多", labels) { i ->
             when (i) {
@@ -1069,13 +1210,20 @@ class PlayerActivity : ThemedActivity() {
                     val hst = app.history.get(server.id, e.path)
                     e.name + when { hst == null -> ""; hst.finished -> "  ✔"; else -> "  （看到 ${fmtTime(hst.position)}）" }
                 }, index) { j -> if (j != index) startItem(j, RESUME_ASK) }
-                1 -> pickList("畫面比例", scales.map { it.second }, scaleIdx) { j -> scaleIdx = j; applyScale(); flashOsd(scales[j].second) }
+                1 -> pickList("畫面比例", scales.map { it.second }, scaleIdx) { j -> scaleIdx = j; applyScale(); placeCover(); flashOsd(scales[j].second) }
                 2 -> {
                     val rates = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f)
                     pickList("播放速度", rates.map { "${it}x" }, rates.indexOf(rate)) { j -> rate = rates[j]; mp?.rate = rate; flashOsd("速度 ${rate}x") }
                 }
                 3 -> { app.settings.autoNext = !app.settings.autoNext; flashOsd("自動下一集：${if (app.settings.autoNext) "開" else "關"}") }
                 4 -> { app.settings.hwDecode = !app.settings.hwDecode; flashOsd("硬體解碼：${if (app.settings.hwDecode) "開" else "關"}"); restartPlayer() }
+                5 -> {
+                    app.settings.matchRate = !app.settings.matchRate
+                    flashOsd("電視更新率跟隨影片：${if (app.settings.matchRate) "開" else "關"}")
+                    if (app.settings.matchRate) matchRefreshRate()
+                    else { endRateSwitch(); window.attributes = window.attributes.apply { preferredDisplayModeId = 0 } }
+                }
+                6 -> toggleInfo()
             }
         }.setOnDismissListener { scheduleHide() }
     }
@@ -1096,6 +1244,7 @@ class PlayerActivity : ThemedActivity() {
     override fun onStop() {
         super.onStop()
         h.removeCallbacks(nasWatch)
+        endRateSwitch(resume = false)
         mp?.let { if (it.isPlaying) it.pause() }
     }
 
@@ -1115,7 +1264,8 @@ class PlayerActivity : ThemedActivity() {
         const val RESUME_NO = 2
 
         private const val SUB_NONE = 0; private const val SUB_OWN = 1; private const val SUB_NAMED = 2; private const val SUB_FOLDER = 3
-        private const val ADJ_NONE = 0; private const val ADJ_HEIGHT = 1; private const val ADJ_WIDTH = 2
+        private const val ADJ_NONE = 0; private const val ADJ_HEIGHT = 1; private const val ADJ_WIDTH = 2; private const val ADJ_POS = 3
+        private const val SUB_POS_MAX = 900
         /** VLC's gap under a subtitle, and ours inside the box, in thousandths of the picture's height. */
         private const val SUB_MARGIN = 40
         private const val SUB_GAP = 15

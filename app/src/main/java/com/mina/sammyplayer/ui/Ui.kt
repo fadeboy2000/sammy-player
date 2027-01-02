@@ -3,6 +3,7 @@ package com.mina.sammyplayer.ui
 import android.app.Activity
 import android.content.Context
 import android.content.res.ColorStateList
+import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.util.TypedValue
 import android.view.View
@@ -83,12 +84,14 @@ fun View.focusSlide(dx: Float) {
     }
 }
 
-/** Single-choice list dialog with big TV-friendly rows. */
-fun Activity.pickList(title: String, items: List<String>, checked: Int = -1, onPick: (Int) -> Unit): AlertDialog {
+/** Single-choice list dialog with big TV-friendly rows; [faces]: each row in a typeface of its own. */
+fun Activity.pickList(title: String, items: List<String>, checked: Int = -1, faces: List<Typeface?>? = null, onPick: (Int) -> Unit): AlertDialog {
     val adapter = object : ArrayAdapter<String>(this, R.layout.item_dialog, R.id.text, items) {
         override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
             val v = super.getView(position, convertView, parent)
-            v.findViewById<TextView>(R.id.text).text = (if (position == checked) "✔  " else "     ") + items[position]
+            val t = v.findViewById<TextView>(R.id.text)
+            t.text = (if (position == checked) "✔  " else "     ") + items[position]
+            faces?.getOrNull(position)?.let { t.typeface = it }
             return v
         }
     }

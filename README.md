@@ -26,6 +26,11 @@ OS_PASS=密碼
 改配色時改 `tools/gen_themes.py` 再執行 `python3 tools/gen_themes.py app/src/main/res`，不要直接改產生出來的檔案。
 圖示和橫幅的原始程式在專案外的 `art/stage/`（原始碼壓縮檔裡有）。
 
+## 字幕字型、粗細與位置（v1.9.1 起）
+五組中英文字型（影院黑體、經典宋體、溫潤圓體、文藝楷體、俐落窄黑）各有細、標準、粗，放在 `app/src/main/assets/subfonts`，由 `tools/make_subtitle_fonts.py` 從開放授權（OFL）的字型裁切、合併而成；來源與授權全文在同一個資料夾的 `OFL.txt`。字型檔改過要把 `subs/SubFonts.kt` 的 `REV` 加一。
+VLC 靠 fontconfig 找字型；`SubFonts.setup()` 讓它只看 App 自己的資料夾，不去掃描系統的大型 CJK 字型（很慢）。
+字幕位置存成「離螢幕底部的千分比」，靠移動 VLC 的字幕 Surface，可以放進上下黑邊。
+
 ## 模擬器截圖
 `tools/emu/start_emu.sh` 開 Android TV 模擬器（AVD sammytv），`tools/emu/drive.py` 自動走完一種風格的每個畫面並截圖，`tools/emu/collage.py` 拼成總覽圖。截圖用的 APK 請用沒有 `secrets.properties` 的副本建置。
 
@@ -38,3 +43,10 @@ OS_PASS=密碼
 2. 在 GitHub 建 Release，tag 用版本號（`v1.8.0` 或 `V1.8.0` 都可以，大小寫與 v 前綴會忽略），把 APK 檔附上去。說明欄（Markdown）會顯示在電視的更新提示裡。
 
 第一次更新時電視會要求允許 Sammy「安裝不明應用程式」，之後就不用。測試時可用 `-PupdateApi=<網址>` 換掉查詢的網址。
+
+## 播放順暢度（v1.9.0 起）
+
+libVLC 3 在顯示影像的執行緒上畫字幕，而且以影片的尺寸畫：4K 影片每換一句字幕，影像都要等它畫完，超過一格的時間（24 格影片是 42 毫秒）就會停格、掉格。所以 `PlayerActivity.vlcOptions()` 關掉字幕陰影；加任何會讓字幕多畫一層的效果（陰影、背景、粗外框、合成粗體）之前，先想到這件事。
+
+- 播放中「更多 → 播放資訊」顯示影片格數、電視更新率、已顯示與掉格數。掉格數會增加，是盒子來不及；沒增加但平移鏡頭仍抖，是更新率不合（24 格放在 60Hz）。
+- 「電視更新率跟隨影片」（預設關）由 `ui/FrameRate.kt` 挑選顯示模式。

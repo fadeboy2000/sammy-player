@@ -8,6 +8,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.lifecycle.lifecycleScope
 import com.mina.sammyplayer.subs.OpenSubtitles
+import com.mina.sammyplayer.subs.SubFonts
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -48,12 +49,12 @@ class SettingsActivity : ThemedActivity() {
             st to v
         }
 
-        fun row(label: () -> String, onClick: () -> Unit) {
+        fun row(label: () -> String, onClick: (refresh: () -> Unit) -> Unit) {
             val v = LayoutInflater.from(this).inflate(R.layout.item_setting_row, toggles, false)
             val t = v.findViewById<TextView>(R.id.title)
             t.text = label()
             if (style.key == "paper") v.focusSlide(dp(8f)) else if (style.key != "blueprint") v.focusPop(1.02f)
-            v.setOnClickListener { onClick(); t.text = label() }
+            v.setOnClickListener { onClick { t.text = label() }; t.text = label() }
             toggles.addView(v)
         }
         val steps = listOf(5, 10, 15, 30)
@@ -61,7 +62,10 @@ class SettingsActivity : ThemedActivity() {
         row({ "🔁 播完自動播放同資料夾下一個：${if (s.autoNext) "開" else "關"}" }) { s.autoNext = !s.autoNext }
         row({ "▶ 從資料夾點影片時，直接接續上次進度（不詢問）：${if (s.autoResume) "開" else "關"}" }) { s.autoResume = !s.autoResume }
         row({ "🧩 硬體解碼：${if (s.hwDecode) "開（建議）" else "關（遇到花屏/黑畫面再關）"}" }) { s.hwDecode = !s.hwDecode }
+        row({ "🎞 電視更新率跟隨影片：${if (s.matchRate) "開（開播時畫面會黑一下）" else "關"}" }) { s.matchRate = !s.matchRate }
         row({ "🔤 字幕大小：${arrayOf("小", "標準", "大", "特大")[s.subSize.coerceIn(0, 3)]}" }) { s.subSize = (s.subSize + 1) % 4 }
+        row({ "🎬 字幕字型：${SubFonts.face(s.subFont).label}" }) { refresh -> pickSubFont { refresh() } }
+        row({ "✒️ 字幕粗細：${SubFonts.weights[s.subWeight.coerceIn(SubFonts.weights.indices)]}" }) { refresh -> pickSubWeight { refresh() } }
         val encs = listOf("" to "自動", "UTF-8" to "UTF-8", "Big5" to "繁體 Big5", "GB18030" to "簡體 GBK")
         row({ "🈶 字幕編碼：${encs.firstOrNull { it.first == s.subEncoding }?.second ?: s.subEncoding}" }) {
             s.subEncoding = encs[(encs.indexOfFirst { it.first == s.subEncoding } + 1) % encs.size].first
@@ -104,6 +108,7 @@ class SettingsActivity : ThemedActivity() {
             }
         }
         findViewById<TextView>(R.id.about).text = "Sammy 播放器 v${BuildConfig.VERSION_NAME} · 風格「${style.label}」 · 播放核心 libVLC（LGPL）· SMB：smbj" +
+             " · 字幕字型改作自 Noto、昭源環方、霞鶩文楷、未來熒黑等（OFL）" +
             (if (style.key == "pixel") " · 點陣字 GNU Unifont（OFL）" else "")
         // start on the style in use (or the one just picked), the first thing on the page
         (cards.firstOrNull { it.first.key == (focusStyle ?: style.key) }?.second ?: toggles.getChildAt(0))?.requestFocus()
