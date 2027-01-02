@@ -1,10 +1,10 @@
 {
-  "tag": "v1.9.2",
-  "run": 53326690318,
+  "tag": "v1.9.3",
+  "run": 53331236458,
   "artifact": "sammy-player",
-  "commit": "e270473d65d62248ad073b103faff77180f77ac5",
-  "file": "SammyPlayer-v1.9.2.apk",
-  "sha256": "86951540b83cb1e850eb91f844ce9495c765b26be49403f3f18f0599703b2da3",
-  "title": "Sammy 播放器 v1.9.2",
-  "notes": "- 修正「俐落窄黑」字幕缺字，例如「警告」只顯示「警」\n- 五組字幕字型都補齊常用字，罕見字也更完整\n- 更新後不用重新設定，原本選的字型、粗細和位置都會保留\n"
+  "commit": "a3fa77ef8f599af634336f1274252f881bd00109",
+  "file": "SammyPlayer-v1.9.3.apk",
+  "sha256": "9f8c29e1cd1d1efde3d42ce36f08616d8e197604e6889a7540e1649d23432215",
+  "title": "Sammy 播放器 v1.9.3",
+  "notes": "- 換字幕時不再拖慢影像，改善 4K 影片的跳格（SRT、VTT 和 MKV 內嵌的文字字幕）\n- 「更多 → 播放資訊」會顯示字幕由 App 還是 VLC 繪製\n- ASS 特效字幕和圖片字幕維持原本的顯示方式\n"
 }
