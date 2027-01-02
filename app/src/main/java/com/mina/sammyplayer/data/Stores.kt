@@ -161,6 +161,8 @@ class SettingsStore(ctx: Context) {
     var seekStep: Int get() = sp.getInt("seek_step", 10); set(v) = sp.edit().putInt("seek_step", v).apply()
     var autoNext: Boolean get() = sp.getBoolean("auto_next", true); set(v) = sp.edit().putBoolean("auto_next", v).apply()
     var hwDecode: Boolean get() = sp.getBoolean("hw", true); set(v) = sp.edit().putBoolean("hw", v).apply()
+    /** Switch the TV to a refresh rate that fits each video (the HDMI picture goes black for a moment). */
+    var matchRate: Boolean get() = sp.getBoolean("match_rate", false); set(v) = sp.edit().putBoolean("match_rate", v).apply()
     var autoResume: Boolean get() = sp.getBoolean("auto_resume", false); set(v) = sp.edit().putBoolean("auto_resume", v).apply()
     /** The look of the app: one of the keys in ui/Themes.kt (icon, colours and layouts change together). */
     var uiTheme: String get() = sp.getString("ui_theme", "brass")!!; set(v) = sp.edit().putString("ui_theme", v).apply()

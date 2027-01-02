@@ -62,6 +62,7 @@ class SettingsActivity : ThemedActivity() {
         row({ "🔁 播完自動播放同資料夾下一個：${if (s.autoNext) "開" else "關"}" }) { s.autoNext = !s.autoNext }
         row({ "▶ 從資料夾點影片時，直接接續上次進度（不詢問）：${if (s.autoResume) "開" else "關"}" }) { s.autoResume = !s.autoResume }
         row({ "🧩 硬體解碼：${if (s.hwDecode) "開（建議）" else "關（遇到花屏/黑畫面再關）"}" }) { s.hwDecode = !s.hwDecode }
+        row({ "🎞 電視更新率跟隨影片：${if (s.matchRate) "開（開播時畫面會黑一下）" else "關"}" }) { s.matchRate = !s.matchRate }
         row({ "🔤 字幕大小：${arrayOf("小", "標準", "大", "特大")[s.subSize.coerceIn(0, 3)]}" }) { s.subSize = (s.subSize + 1) % 4 }
         row({ "🎬 字幕字型：${SubFonts.face(s.subFont).label}" }) { refresh -> pickSubFont { refresh() } }
         row({ "✒️ 字幕粗細：${SubFonts.weights[s.subWeight.coerceIn(SubFonts.weights.indices)]}" }) { refresh -> pickSubWeight { refresh() } }
