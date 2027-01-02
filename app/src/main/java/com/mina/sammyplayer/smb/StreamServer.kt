@@ -13,6 +13,7 @@ import java.net.SocketException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicLong
+import com.mina.sammyplayer.subs.MkvSubs
 import com.hierynomus.smbj.share.File
 
 /**
@@ -60,6 +61,14 @@ class StreamServer(private val smb: SmbManager) {
 
     /** When the NAS last failed to deliver this file to the player (0 if it never did). */
     fun lastFailure(serverId: String, path: String): Long = failures["$serverId/$path"] ?: 0L
+
+    /** Subtitles found in the Matroska file streamed last, by "serverId/path". */
+    @Volatile private var mkv: Pair<String, MkvSubs>? = null
+
+    fun mkvSubs(serverId: String, path: String): MkvSubs? = mkv?.takeIf { it.first == "$serverId/$path" }?.second
+
+    @Synchronized private fun mkvFor(key: String): MkvSubs =
+        mkv?.takeIf { it.first == key }?.second ?: MkvSubs().also { mkv = key to it }
 
     /** An SMB call failed; kept apart from SocketException, which means the player hung up. */
     private class NasException(cause: Throwable) : IOException(cause.message, cause)
@@ -124,6 +133,7 @@ class StreamServer(private val smb: SmbManager) {
                 if (method == "HEAD") { out.write(header); out.flush(); return }
                 val buf = ByteArray(1 shl 20)
                 var pos = start; var remaining = len; var reopens = 0
+                var scan = if (Media.ext(path) in setOf("mkv", "webm")) mkvFor("$serverId/$path").Scanner(start) else null
                 while (remaining > 0) {
                     val want = minOf(buf.size.toLong(), remaining).toInt()
                     val n = try {
@@ -141,6 +151,7 @@ class StreamServer(private val smb: SmbManager) {
                     if (n <= 0) break
                     // the header goes out with the first data, so a file that cannot be read gets a clean error
                     if (!headerSent) { out.write(header); headerSent = true }
+                    try { scan?.feed(buf, n) } catch (e: Exception) { runCatching { Log.w("StreamServer", "mkv subtitles", e) }; scan = null }
                     out.write(buf, 0, n)
                     pos += n; remaining -= n
                 }

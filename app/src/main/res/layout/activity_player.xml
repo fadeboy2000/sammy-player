@@ -11,6 +11,13 @@
   <View android:id="@+id/coverBox" android:layout_width="0dp" android:layout_height="0dp" android:layout_gravity="top|start"
       android:background="@android:color/black" android:visibility="gone"/>
 
+  <!-- plain text subtitles; VLC only draws styled and picture ones -->
+  <com.mina.sammyplayer.ui.SubtitleView android:id="@+id/subs" android:layout_width="match_parent" android:layout_height="match_parent"/>
+
+  <!-- where subtitles stand, while they are moved with the remote -->
+  <View android:id="@+id/subLine" android:layout_width="420dp" android:layout_height="2dp" android:layout_gravity="bottom|center_horizontal"
+      android:background="?attr/sAccent" android:visibility="gone"/>
+
   <ProgressBar android:id="@+id/loading" android:layout_width="56dp" android:layout_height="56dp" android:layout_gravity="center"
       android:indeterminateTint="?attr/sAccent"/>
 
