@@ -29,6 +29,9 @@ class DataTest {
         val tag = 10 + ((mp3[6].toInt() shl 21) or (mp3[7].toInt() shl 14) or (mp3[8].toInt() shl 7) or mp3[9].toInt())
         val padded = mp3.copyOf(tag) + ByteArray(70_000) + mp3.copyOfRange(tag, mp3.size)
         assertEquals(tag + 70_000L, FileKind.mpegStart(src(padded)))
+        val riff = "RIFF".toByteArray() + ByteArray(66) + mp3.copyOfRange(tag, mp3.size)   // an MP3 in a WAV header
+        assertEquals("wav", FileKind.of(src(riff)).code); assertEquals(70L, FileKind.mpegStart(src(riff)))
+        assertEquals(-1L, FileKind.mpegStart(src(File("src/test/resources/a.wav"))))
         assertEquals(-1L, FileKind.mpegStart(src(java.util.Random(1).let { r -> ByteArray(500_000).also(r::nextBytes) })))
     }
 

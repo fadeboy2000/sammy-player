@@ -52,7 +52,8 @@ class MainActivity : KeyActivity() {
         if (intent.getBooleanExtra(TroubleActivity.CLEAR, false)) { intent.removeExtra(TroubleActivity.CLEAR); app.queue.set(emptyList()); app.history.set(emptyList()); app.settings.queueIndex = 0; app.settings.queuePos = 0 }
         rail = column().apply { setPadding(dp(16), dp(26), dp(12), dp(20)) }
         rail.addView(label("Sammy", 27, Pal.TOMATO, true).apply { setPadding(dp(14), 0, 0, 0) })
-        rail.addView(label("音樂", 14, Pal.DIM, true).apply { setPadding(dp(14), dp(2), 0, dp(20)); letterSpacing = .4f })
+        rail.addView(label("音樂", 14, Pal.DIM, true).apply { setPadding(dp(14), dp(2), 0, 0); letterSpacing = .4f })
+        rail.addView(label("v" + com.mina.sammymusic.BuildConfig.VERSION_NAME, 10, Pal.DIM).apply { setPadding(dp(14), dp(4), 0, dp(10)) })
         listOf(
             Triple("首頁", Icons.HOME, HomePage(this)), Triple("分類", Icons.GRID, CategoryPage(this)),
             Triple("搜尋", Icons.SEARCH, SearchPage(this)), Triple("我的 NAS", Icons.NAS, NasPage(this)),

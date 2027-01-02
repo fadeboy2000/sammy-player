@@ -112,7 +112,7 @@ class Playback(private val app: App) {
                 app.smb.openFile(app.smb.server(sid), path).use { f ->
                     val src = SmbBytes(f, f.fileInformation.standardInformation.endOfFile)
                     val k = FileKind.of(src)
-                    k to if (e.errorCode in 3000..3999 && t.uri !in starts && (k.code == "mpeg" || k.code == "zeros" || k.code.startsWith("unknown"))) FileKind.mpegStart(src) else -1L
+                    k to if (e.errorCode in 3000..3999 && t.uri !in starts && (k.code == "mpeg" || k.code == "wav" || k.code == "zeros" || k.code.startsWith("unknown"))) FileKind.mpegStart(src) else -1L
                 }
             } catch (x: Exception) { null to -1L }
         }
