@@ -30,7 +30,7 @@ object SubFonts {
     private val weightKeys = listOf("light", "regular", "bold")
     private val familyWeights = listOf("Light", "Regular", "Bold")
 
-    private const val REV = 1   // raise when the files in assets/subfonts change, so an update replaces the copy
+    private const val REV = 2   // raise when the files in assets/subfonts change, so an update replaces the copy
     private const val TAG = "SubFonts"
 
     private var family: String? = null      // installed last

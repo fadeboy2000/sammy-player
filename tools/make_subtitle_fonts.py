@@ -41,6 +41,8 @@ FONTS = {
                {"Light": ("BarlowSemiCondensed-Regular.ttf", None), "Regular": ("BarlowSemiCondensed-Medium.ttf", None), "Bold": ("BarlowSemiCondensed-Bold.ttf", None)}, 1.07),
 }
 
+FILL_WEIGHT = {"kai": {"Light": 250, "Regular": 300, "Bold": 400}, "narrow": {"Light": 400, "Regular": 500, "Bold": 700}}
+
 # Everything Western, with the curly quotes and apostrophe (don’t); — … · and full-width signs stay Chinese.
 LATIN = set(range(0x20, 0x7F)) | set(range(0xA0, 0x180)) - {0xB7, 0xD7, 0xAD} | {0x2013, 0x2018, 0x2019, 0x201A, 0x201C, 0x201D, 0x201E, 0x2022, 0x20AC, 0x2122}
 
@@ -59,6 +61,18 @@ def charset():
     s |= set(range(0x3000, 0x3100)) | set(range(0xFF00, 0xFFEF)) | {0x2014, 0x2015, 0x2026, 0x22EF, 0xB7, 0xD7, 0x266A, 0x266B, 0x2500, 0x30FB}
     s |= {ord(c) for c in "嘅咗喺唔冇嚟啲嗰咁哋噉啱攞搵瞓揸揾俾畀嘢乜嘥埋諗睇嗌冚曱甴囉喎啫咩嚿呃氹冧焗煲靚仔囝囡喆堃犇淼焱煊燊珮瑄玥玨璟曦昀昕晞彧翊軒妤婕嫣嬅琇瑀綺芃苡荃菀蓁薇蕎霏靄驊鵬龔"}
     return s - LATIN
+
+
+def hkscs():
+    """Hong Kong's characters beyond Big5 (Cantonese), many of them outside the basic block."""
+    s = set()
+    for a in range(0x87, 0xFF):
+        for b in range(0x40, 0xFF):
+            try:
+                s |= {ord(c) for c in bytes([a, b]).decode("big5hkscs")}
+            except UnicodeDecodeError:
+                pass
+    return {c for c in s if c > 0x2FF}
 
 
 def load(path, axes, keep):
@@ -97,14 +111,19 @@ def kerning(font, chars):
 def build(job):
     key, weight, src, out = job
     if key == "fallback":
-        rest = (set(range(0x2010, 0x2780)) | set(range(0x3000, 0x3400)) | set(range(0x4E00, 0xA000)) | set(range(0xAC00, 0xD7A4)) | set(range(0xFF00, 0xFFF0))) - charset()
-        parts = [(("NotoSans%s[wght].ttf" % x, {"wght": 430}), rest - (set(range(0x4E00, 0xA000)) if x == "KR" else set()), 1.0) for x in ("TC", "SC", "JP", "KR")]
+        everywhere = set.intersection(*(set(TTFont(os.path.join(out, n)).getBestCmap()) for n in sorted(os.listdir(out)) if n.endswith(".ttf") and n != "fallback.ttf"))
+        rest = (set(range(0x2010, 0x2780)) | set(range(0x3000, 0x3400)) | set(range(0x4E00, 0xA000)) | set(range(0xAC00, 0xD7A4)) | set(range(0xFF00, 0xFFF0)) | set(range(0xFE30, 0xFE70)) | {0xB7, 0xAD} | set(range(0x2B0, 0x370)) | set(range(0xF900, 0xFB00)) | hkscs()) - everywhere      # what any of the typefaces lacks
+        parts = [(("NotoSans%s[wght].ttf" % x, {"wght": 430}), rest - (set(range(0x4E00, 0xA000)) if x == "KR" else set()), 1.0) for x in ("TC", "HK", "SC", "JP", "KR")]
+        parts.append((("LXGWWenKaiTC-Regular.ttf", None), rest, 1.0))      # a few signs Noto lacks: ∼ ≒
         return assemble("SammyFallback", "fallback.ttf", parts, src, out)
     cjk, latin, scale = FONTS[key]
     han = charset()
     parts = [(latin[weight], LATIN, scale), (cjk[weight], han | LATIN, 1.0)]
-    if "TC[wght]" in cjk[weight][0] and cjk[weight][0].startswith("Noto"):      # its sister font has the simplified characters
-        parts.append(((cjk[weight][0].replace("TC[", "SC["), cjk[weight][1]), han, 1.0))
+    # No typeface has every character of the set (Glow Sans TC lacks 告, which left a hole in a subtitle): what is
+    # missing, and the simplified characters, come from Noto at the same weight, as narrow as the typeface itself.
+    w = (cjk[weight][1] or {}).get("wght") or FILL_WEIGHT[key][weight]
+    for x in ("TC", "SC", "JP"):
+        parts.append((("Noto%s%s[wght].ttf" % ("Serif" if key == "song" else "Sans", x), {"wght": w}), han, 1.0))
     # a family of its own for each weight: VLC only tells normal from bold
     return assemble("Sammy" + key.capitalize() + weight, "%s-%s.ttf" % (key, weight.lower()), parts, src, out)
 
@@ -116,14 +135,20 @@ def assemble(fam, filename, parts, src, out):
         sources.append((f, f.getGlyphSet(), f.getBestCmap(), keep, k * UPM / f["head"].unitsPerEm))
     order, cmap, glyphs, metrics = [".notdef"], {}, {".notdef": TTGlyphPen(None).glyph()}, {".notdef": (UPM, 0)}
     for f, gs, cm, keep, k in sources:
+        # the width of 一 in the typeface itself (after the Latin part) is the width for every filled-in character
+        own = metrics["uni4E00"][0] / UPM if "uni4E00" in metrics else 1.0
+        kx = k * own if f is not sources[0][0] and f is not sources[1][0] and fam != "SammyFallback" else k
         for cp in sorted(keep):
             if cp in cmap or cp not in cm: continue
             n = "uni%04X" % cp
             pen = TTGlyphPen(None); cubic = "glyf" not in f
             g = gs[cm[cp]]
             rec = DecomposingRecordingPen(gs); g.draw(rec)
-            rec.replay(TransformPen(Cu2QuPen(pen, 0.8, reverse_direction=True) if cubic else pen, Transform(k, 0, 0, k, 0, 0)))
-            order.append(n); cmap[cp] = n; glyphs[n] = pen.glyph(); metrics[n] = (round(g.width * k), 0)
+            rec.replay(TransformPen(Cu2QuPen(pen, 0.8, reverse_direction=True) if cubic else pen, Transform(kx, 0, 0, k, 0, 0)))
+            order.append(n); cmap[cp] = n; glyphs[n] = pen.glyph(); metrics[n] = (round(g.width * kx), 0)
+    if fam != "SammyFallback":      # fallback.ttf leaves these out, so a hole here is a hole on the screen
+        gone = [c for c in charset() if c not in cmap and 0x4E00 <= c < 0xA000]
+        assert not gone, (fam, "".join(map(chr, gone)))
     fb = FontBuilder(UPM, isTTF=True)
     fb.setupGlyphOrder(order); fb.setupCharacterMap(cmap); fb.setupGlyf(glyphs)
     glyf = fb.font["glyf"]
@@ -146,6 +171,8 @@ def assemble(fam, filename, parts, src, out):
 if __name__ == "__main__":
     src, out = sys.argv[1:3]
     os.makedirs(out, exist_ok=True)
-    jobs = [(k, w, src, out) for k in (sys.argv[3:] or [*FONTS, "fallback"]) for w in (("Regular",) if k == "fallback" else ("Light", "Regular", "Bold"))]
+    keys = sys.argv[3:] or [*FONTS, "fallback"]
+    jobs = [(k, w, src, out) for k in keys if k != "fallback" for w in ("Light", "Regular", "Bold")]
     with ProcessPoolExecutor(4) as ex:
         for line in ex.map(build, jobs): print(line, flush=True)
+    if "fallback" in keys: print(build(("fallback", "Regular", src, out)))     # last: it holds what the others lack
