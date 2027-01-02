@@ -1,0 +1,26 @@
+# Builds Sammy Player, unsigned, from the commit named in release/player/source. The next step is tools/release.sh.
+# There is no secrets.properties here, so the public APK never holds a subtitle account.
+name: sammy-player
+on:
+  push:
+    paths: ['release/player/source', '.github/workflows/sammy-player.yml']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - id: src
+        run: echo "sha=$(tr -d '[:space:]' < release/player/source)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        with: { ref: '${{ steps.src.outputs.sha }}', path: src }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - name: Test and build
+        working-directory: src
+        run: |
+          sed -i '/signingConfig = signingConfigs/d' app/build.gradle.kts
+          ./gradlew --no-daemon testReleaseUnitTest assembleRelease
+      - uses: actions/upload-artifact@v4
+        with: { name: sammy-player, path: src/app/build/outputs/apk/release/*.apk, if-no-files-found: error, retention-days: 30 }
